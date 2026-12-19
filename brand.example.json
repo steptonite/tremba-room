@@ -1,0 +1,43 @@
+{
+  "_help": "Це приклад. Редагуйте через index.html?edit (кнопка «Завантажити brand.json») або вручну. w/h та off — метри/сантиметри (off у см, 5..15); u,v — 0..1 по стіні. anchor:\"free\" + pos:[x,y,z] + yaw (градуси) = панель просто в повітрі.",
+  "qr": {
+    "id": "qr1",
+    "url": "https://www.twitch.tv/thetremba",
+    "label": "Twitch: thetremba",
+    "wall": "wall_u1",
+    "u": 0.4,
+    "v": 0.5,
+    "w": 0.55,
+    "sub": "Наведіть камеру телефона",
+    "anchor": "wall",
+    "off": 8
+  },
+  "jar": {
+    "id": "jar1",
+    "example": true,
+    "url": "",
+    "title": "Збір на ЗСУ",
+    "goal": 20000,
+    "current": 7400,
+    "currency": "₴",
+    "wall": "wall_u1",
+    "u": 0.17,
+    "v": 0.5,
+    "w": 1.1,
+    "anchor": "wall",
+    "off": 8
+  },
+  "banner": {
+    "id": "ban1",
+    "text": "Тут може бути ваша реклама\nСпонсор стріму",
+    "link": "",
+    "wall": "wall_u1",
+    "u": 0.87,
+    "v": 0.5,
+    "w": 1.0,
+    "h": 0.34,
+    "anchor": "wall",
+    "off": 8
+  },
+  "walls": {}
+}

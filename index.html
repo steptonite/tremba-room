@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<script>/* obsfix 19.12: вихід з ?obs=1 — утримати Esc 1.5 с або тричі клацнути */
+(function(){try{var q=new URLSearchParams(location.search);if(q.get("obs")!=="1")return;try{localStorage.removeItem("sp_mode")}catch(e){}
+var ex=function(){var u=new URLSearchParams(location.search);u.delete("obs");u.delete("lock");location.replace(location.pathname+(u.toString()?"?"+u.toString():""))};
+var et=0;addEventListener("keydown",function(e){if(e.key==="Escape"&&!e.repeat&&!et){et=setTimeout(ex,1500)}},{capture:true});addEventListener("keyup",function(e){if(e.key==="Escape"){clearTimeout(et);et=0}},{capture:true});
+addEventListener("click",function(e){if(e.detail>=3)ex()},{capture:true});
+if(!/OBS/.test(navigator.userAgent)){document.addEventListener("DOMContentLoaded",function(){var d=document.createElement("div");d.textContent="Режим OBS · вийти: утримай Esc (або тричі клацни)";d.style.cssText="position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:99999;padding:8px 14px;border-radius:12px;background:rgba(20,14,10,.72);color:#f0e4cf;font:600 14px system-ui,sans-serif;pointer-events:none;transition:opacity .6s";document.body.appendChild(d);setTimeout(function(){d.style.opacity="0"},4000);setTimeout(function(){d.remove()},4700)})}}catch(e){}})();</script>
+<script>/* pig2: ?scene=room|efir2 -> efir; &lock=1 -> nointro/tour=0/nopause + чистий кадр, інтерактив заблоковано */
+(function(){try{var q=new URLSearchParams(location.search),sc=q.get("scene"),ch=false;
+if(sc==="efir2"&&q.get("efir")!=="1"){q.set("efir","1");ch=true}else if(sc==="room"&&q.has("efir")){q.delete("efir");ch=true}
+if(q.get("lock")==="1"){if(!q.has("nointro")){q.set("nointro","1");ch=true}if(q.get("tour")!=="0"){q.set("tour","0");ch=true}if(!q.has("nopause")){q.set("nopause","1");ch=true}
+var ex=function(){var u=new URLSearchParams(location.search);u.delete("lock");location.replace(location.pathname+(u.toString()?"?"+u.toString():"")+location.hash)};
+var et=0;addEventListener("keydown",function(e){if(e.key==="Escape"&&!e.repeat&&!et){et=setTimeout(ex,1500)}},{capture:true});addEventListener("keyup",function(e){if(e.key==="Escape"){clearTimeout(et);et=0}},{capture:true});
+addEventListener("click",function(e){if(e.detail>=3)ex()},{capture:true});
+if(!/OBS/.test(navigator.userAgent)){document.addEventListener("DOMContentLoaded",function(){var d=document.createElement("div");d.id="lockhint";d.textContent="Режим OBS · вийти: утримай Esc (або тричі клацни)";d.style.cssText="position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:99999;padding:8px 14px;border-radius:12px;background:rgba(20,14,10,.72);color:#f0e4cf;font:600 14px system-ui,sans-serif;pointer-events:none;transition:opacity .6s;cursor:default";document.body.appendChild(d);setTimeout(function(){d.style.opacity="0"},4000);setTimeout(function(){d.remove()},4700)})}
+var st=function(e){e.stopImmediatePropagation();e.preventDefault()};["keydown","dblclick","contextmenu","wheel","pointerdown","touchstart"].forEach(function(t){addEventListener(t,st,{capture:true,passive:false})})}
+if(ch){location.replace(location.pathname+"?"+q.toString()+location.hash)}}catch(e){}})();</script>
+
+<link rel="icon" href="data:,">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sqbek6cX9KkafXpSpcnhS5EKt0uJXSkhs8+kQRKSHe4=' 'sha256-jZTvlhdyK5Z5dC3Y5/CgFU5AZOYf80e41xfDcqlnxdI=' 'sha256-W7NR4eCWyWXOOv+wA7lHCW9RNDyJrrI98HLhDtTLXq0=' 'wasm-unsafe-eval'; connect-src 'self' blob: wss://irc-ws.chat.twitch.tv https://api.ivr.fi https://7tv.io https://api.betterttv.net https://api.frankerfacez.com https://static-cdn.jtvnw.net https://cdn.7tv.app https://cdn.betterttv.net https://cdn.frankerfacez.com; img-src 'self' data: blob: https://static-cdn.jtvnw.net https://cdn.7tv.app https://cdn.betterttv.net https://cdn.frankerfacez.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#120c0b">
+<meta name="robots" content="noindex,nofollow">
+<meta property="og:title" content="Кімната">
+<meta property="og:description" content="Кімната Філіпа і Марії в 3D. Можна походити прямо в браузері.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://steptonite.github.io/tremba-room/prev.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<title>Кімната</title>
+<script src="head.js"></script>
+<link rel="preload" href="fonts/FixelVariable.ttf" as="font" type="font/ttf" crossorigin>
+<style>
+@font-face{font-family:"Fixel";src:url("fonts/FixelVariable.ttf") format("truetype");font-weight:100 900;font-stretch:75% 100%;font-display:swap}
+:root{
+  --bg:#120c0b; --amber:#e9a23b; --amber-d:#a8721f; --paper:#f0e4cf; --dim:#8c7c64; --brick:#7a3523;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --pad:20px; --ease:cubic-bezier(.32,.72,0,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--paper);overflow:hidden;overscroll-behavior:none;
+  font-family:"Fixel",system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+#app{position:fixed;inset:0;display:grid;grid-template-columns:1fr;grid-template-rows:1fr;}
+#box{position:relative;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0}
+#stage{position:relative;width:100%;height:100%;overflow:hidden;background:#120c0b;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#stage.drag{cursor:grabbing}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1.6s var(--ease)}
+.ready #gl{opacity:1}
+
+#stage::before{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:radial-gradient(120% 90% at 50% 52%,transparent 52%,rgba(18,12,11,.3) 100%)}
+#stage::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;opacity:.07;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 .8  0 0 0 0 .55  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+
+#skip{display:none}
+html{touch-action:none}
+#hint{position:fixed;z-index:8;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:92vw;text-align:center;font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);opacity:0;transition:opacity .9s var(--ease);pointer-events:none}
+.ready #hint{opacity:.85}.moved #hint,.dir #hint{opacity:0}
+.stk{position:fixed;z-index:7;width:124px;height:124px;margin:-62px 0 0 -62px;border-radius:50%;border:1px solid rgba(233,162,59,.35);background:rgba(18,12,11,.28);pointer-events:none;display:none}
+.stk i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:rgba(233,162,59,.38)}
+#loader{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:0;overflow:hidden;background:radial-gradient(46% 40% at 50% 50%,rgba(233,162,59,.07),transparent 72%),var(--bg);font-family:var(--ui-font,"Fixel",system-ui,sans-serif);transition:opacity .5s var(--ease),visibility 0s .5s}
+.ready #loader{opacity:0;visibility:hidden;pointer-events:none}
+#loader .br{position:absolute;width:clamp(22px,3.6vw,70px);height:clamp(22px,3.6vw,70px);border:clamp(2px,.2vw,4px) solid rgba(255,255,255,.55);border-radius:3px;filter:drop-shadow(0 1px 4px rgba(0,0,0,.5));pointer-events:none}
+#loader .ld{position:relative;isolation:isolate;box-sizing:border-box;width:min(380px,calc(100vw - 2*var(--ui-m,16px)));padding:30px 44px 32px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px;background:var(--ui-glass-dk);backdrop-filter:var(--ui-blur);-webkit-backdrop-filter:var(--ui-blur);box-shadow:var(--ui-edge),var(--ui-drop);border-radius:var(--ui-r-pill);color:var(--ui-t1)}
+#loader .ld::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--ui-shine);pointer-events:none;z-index:-1}
+#loader .ld-t{font:600 12px var(--ui-font);letter-spacing:.32em;text-transform:uppercase;color:var(--amber);padding-left:.32em}
+#loader .ld-p{position:relative;display:inline-block;font-size:clamp(52px,16vw,72px);font-weight:300;line-height:1;color:var(--paper);font-variant-numeric:tabular-nums;letter-spacing:0;min-height:1em}
+#loader .ld-p small{position:absolute;left:100%;bottom:.1em;margin-left:.08em;font-size:.38em;line-height:1;color:var(--ui-t3)}
+#loader .bar{height:6px;width:100%;background:rgba(255,255,255,.12);border-radius:var(--ui-r-pill);position:relative;overflow:hidden}
+#loader .bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--amber);border-radius:var(--ui-r-pill);transition:width .25s linear}
+#loader.err .bar i{background:var(--brick);width:100%!important}
+#loader .msg{font:600 13px/1.4 var(--ui-font);letter-spacing:.02em;color:var(--ui-t1);min-height:1.4em;overflow-wrap:anywhere}
+#loader .ld-slow{font:600 12px var(--ui-font);color:var(--ui-t3)}
+#loader .ld-retry{margin-top:4px;height:var(--ui-btn,44px);padding:0 22px;border:0;border-radius:var(--ui-r-pill);font:600 13px var(--ui-font);letter-spacing:.02em;color:#2a1604;background:linear-gradient(135deg,#ffbf6b,#ff9a2e);box-shadow:var(--ui-edge);cursor:pointer;transition:filter var(--ui-t,240ms) var(--ui-ease),transform 160ms var(--ui-ease)}
+#loader .ld-retry:hover{filter:brightness(1.08)}#loader .ld-retry:active{transform:scale(.97)}
+#loader .ld-slow[hidden],#loader .ld-retry[hidden]{display:none}
+#loader.err .ld-p{color:var(--dim)}
+.obs #loader .br{display:none!important}
+@media (prefers-reduced-motion:reduce){#loader,#loader .bar i,#loader .ld-retry{transition:none!important}}
+
+
+#panel{display:none;font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--paper);padding:18px 18px calc(18px + env(safe-area-inset-bottom));gap:14px;flex-direction:column;border-left:1px solid rgba(233,162,59,.22);background:#0b0806;overflow:auto}
+.dir #app{grid-template-columns:1fr 280px}
+.dir #panel{display:flex}
+#panel h2{font-family:"Fixel",sans-serif;font-weight:700;font-size:15px;letter-spacing:0;text-transform:none;color:var(--amber)}
+#panel .row{display:flex;flex-direction:column;gap:7px}
+#panel .row>span{color:var(--dim)}
+#panel output{color:var(--paper);font-variant-numeric:tabular-nums}
+#panel input[type=range]{width:100%;accent-color:var(--amber);height:28px}
+.btn{height:44px;padding:0 14px;border:1px solid rgba(233,162,59,.55);color:var(--amber);font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;border-radius:2px;transition:background .2s,color .2s,transform .12s}
+.btn:hover{background:rgba(233,162,59,.1)}
+.btn:active{transform:scale(.98)}
+.btn.main{background:var(--amber);color:#150d03;border-color:var(--amber)}
+.btn.main:hover{background:#f3b350}
+#panel .keys{color:var(--dim);line-height:1.8;letter-spacing:.06em;text-transform:none;font-size:11px}
+#panel .keys kbd{font-family:var(--mono);color:var(--paper);border:1px solid rgba(233,162,59,.3);padding:0 4px;border-radius:2px}
+#toast{position:absolute;z-index:6;left:50%;top:60px;transform:translate(-50%,-6px);opacity:0;font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#150d03;background:var(--amber);padding:8px 12px;transition:opacity .25s,transform .25s;pointer-events:none;white-space:nowrap}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#dirhint{position:fixed;z-index:9;right:10px;top:10px;height:44px;width:44px;opacity:0}
+@media (max-width:760px){
+  .dir #app{grid-template-columns:1fr;grid-template-rows:1fr auto}
+  .dir #panel{border-left:0;border-top:1px solid rgba(233,162,59,.22);flex-direction:row;flex-wrap:wrap;align-items:flex-end;max-height:46vh}
+  .dir #panel h2,.dir #panel .keys{display:none}
+  .dir #panel .row{flex:1 1 140px}
+  .dir #panel .btn{flex:1 1 140px}
+}
+.obs #loader .ld,.obs #hint,.obs #panel,.obs #dirhint,.obs .stk,.obs #toast{display:none!important}
+.obs,.obs *{cursor:none!important}
+.ui-off #hint,.ui-off #panel,.ui-off .stk,.ui-off #toast{display:none!important}
+.dir.ui-off #app{grid-template-columns:1fr}
+#eye{position:fixed;right:12px;bottom:12px;z-index:12;width:44px;height:44px;display:grid;place-items:center;color:var(--amber);background:rgba(18,12,11,.45);border-radius:50%;opacity:0;transition:opacity .4s;pointer-events:none}
+.eye-on #eye{opacity:.75;pointer-events:auto}.obs #eye{display:none}
+#panel select{height:40px;background:#150d0a;color:var(--paper);border:1px solid rgba(233,162,59,.4);font:inherit;padding:0 8px;border-radius:2px}
+#ctag{position:fixed;z-index:9;left:2.6vw;bottom:3.4vh;font-family:var(--mono);font-size:clamp(11px,1.45vw,20px);letter-spacing:.08em;color:var(--paper);text-shadow:0 1px 8px #000,0 0 2px #000;opacity:0;transition:opacity .6s var(--ease);pointer-events:none;white-space:nowrap}
+#ctag.on{opacity:.82}
+#chelp{display:none;position:fixed;z-index:9;left:0;right:0;bottom:1.6vh;text-align:center;font-family:var(--mono);font-size:clamp(10px,1.1vw,15px);letter-spacing:.1em;color:var(--dim);text-shadow:0 1px 6px #000;pointer-events:none}
+.help #chelp{display:block}.help #ctag{bottom:6vh}
+
+
+#haze{position:fixed;inset:0;z-index:2;pointer-events:none;mix-blend-mode:screen;opacity:0;background:radial-gradient(90% 70% at 50% 60%,rgba(120,72,34,.16),rgba(40,22,12,.05) 70%,transparent)}
+.fx1 #haze{opacity:.55}.fx2 #haze{opacity:1}
+.fx0 #stage::before,.fx0 #stage::after{display:none}.fx1 #stage::after{opacity:.04}.fx1 #stage::before{background:radial-gradient(120% 90% at 50% 52%,transparent 58%,rgba(18,12,11,.22) 100%)}
+.fx2 #stage::before{background:radial-gradient(115% 88% at 50% 52%,transparent 46%,rgba(14,9,8,.42) 100%)}.fx2 #stage::after{opacity:.055}
+#bar{position:fixed;z-index:12;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translate(-50%,10px);display:flex;gap:2px;padding:5px;border-radius:26px;background:rgba(30,20,14,.42);border:1px solid rgba(240,228,207,.09);backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);box-shadow:0 8px 30px rgba(0,0,0,.28);opacity:0;pointer-events:none;transition:opacity .45s var(--ease),transform .45s var(--ease)}
+.ui-on #bar{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.obs #bar{display:none!important}.dir #bar,.ui-off #bar{opacity:1;transform:translate(-50%,0);pointer-events:auto}.dir #bar>:not(#exitB),.ui-off #bar>:not(#exitB){display:none!important}.ui-off:not(.exit-show) #bar:not(:hover){opacity:0} 
+#bar button{position:relative;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:rgba(240,228,207,.62);transition:color .25s,background .25s}
+#bar button:hover{color:var(--paper);background:rgba(240,228,207,.07)}
+#bar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#bar .im,#bar .if{display:none}
+html:not(.auto) #bar .ia{display:none}html:not(.auto) #bar .im{display:block}
+.auto #bAuto{color:var(--amber)}.auto #bAuto .ia{fill:currentColor;stroke-width:1}
+.fcfree #bar .ic{display:none}.fcfree #bar .if{display:block}
+#bar i{position:absolute;right:5px;bottom:6px;font:600 9px var(--mono);font-style:normal;color:var(--amber)}
+@media (max-width:760px){#bar{bottom:calc(12px + env(safe-area-inset-bottom))}.stk{border-color:rgba(240,228,207,.16);background:rgba(18,12,11,.1)}.stk i{background:rgba(240,228,207,.16)}}
+#hint{bottom:calc(84px + env(safe-area-inset-bottom));font-size:10px;letter-spacing:.14em;transition:opacity 1.2s var(--ease)}
+.stk{border-color:rgba(240,228,207,.18);background:rgba(18,12,11,.12)}.stk i{background:rgba(240,228,207,.2)}
+.obs #haze{display:block}
+
+
+#bar #kcam,#bar #bAuto,#bar #bFocus,#bar #bQ,#bar #exitB{display:none!important}
+html.lock #bar,html.lock #hint,html.lock #chelp,html.lock #exitui,html.lock #uiback,html.lock #uiEye,html.lock #dirhint,html.lock #spG,html.lock #spW,html.lock #pgM,html.lock .stk,html.lock #fpsv,html.lock #haze{display:none!important}
+html.lock,html.lock *{cursor:none!important}html.lock #lockhint{display:block!important}
+</style>
+<link rel="stylesheet" href="tokens.css?v=1">
+</head>
+<body>
+<div id="app">
+  <div id="box">
+    <div id="stage">
+      <canvas id="gl" aria-label="Тривимірна кімната"></canvas>
+      <button id="skip" type="button" hidden></button>
+      <div id="toast"></div>
+    </div>
+  </div>
+  <aside id="panel" aria-label="Режим режисера">
+    <h2>Режисер</h2>
+    <label class="row"><span>Поле зору, вертикальне <output id="fovo">61°</output></span><input id="fov" type="range" min="20" max="100" step="0.5" value="61.1"></label>
+    <div class="row"><span>Поза</span><output id="poseo">—</output></div>
+    <label class="row"><span>Фокус</span><select id="focussel"><option value="chat">чат</option><option value="free">вільно</option><option value="window">вікно</option></select></label>
+    <button class="btn main" id="save" type="button">Зберегти кадр</button>
+    <button class="btn" id="copy" type="button">Копіювати позу</button>
+    <div class="row"><span>Зберегти як кам N</span><div id="slots" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"></div></div>
+    <button class="btn" id="exit" type="button">Вийти з режиму</button>
+    <p class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> політ · <kbd>Q</kbd><kbd>E</kbd> вниз/вгору<br><kbd>Shift</kbd> швидше · клік — мишка в кадрі<br>Телефон: лівий стік — рух, правий — погляд<br><kbd>`</kbd> вийти з режиму<br><kbd>F</kbd> зберегти · <kbd>C</kbd> копіювати · <kbd>R</kbd> з початку</p>
+  </aside>
+</div>
+
+<div id="loader" role="status" aria-live="polite">
+  <i class="br" style="left:2.5vw;top:2.5vw;border-right:0;border-bottom:0"></i><i class="br" style="right:2.5vw;top:2.5vw;border-left:0;border-bottom:0"></i><i class="br" style="left:2.5vw;bottom:2.5vw;border-right:0;border-top:0"></i><i class="br" style="right:2.5vw;bottom:2.5vw;border-left:0;border-top:0"></i>
+  <div class="ld">
+    <div class="ld-t">Кімната</div>
+    <div class="ld-p" id="ldpct" aria-hidden="true">0<small>%</small></div>
+    <div class="bar"><i id="barfill"></i></div>
+    <div class="msg" id="lablt">Завантажуємо кімнату</div>
+    <div class="ld-slow" id="ldslow" hidden>Ще трохи: повільний інтернет</div>
+    <button class="ld-retry" id="ldretry" type="button" hidden>Спробувати ще раз</button>
+  </div>
+</div>
+<div id="bar" role="toolbar" aria-label="Керування">
+  <button id="bAuto" type="button" title="Автополіт / ручний" aria-label="Автополіт чи ручний"><svg class="ia" viewBox="0 0 24 24"><path d="M8.5 5.5v13l10-6.5z"/></svg><svg class="im" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6"/><path d="M12 3.5v3.4M12 17.1v3.4M3.5 12h3.4M17.1 12h3.4"/></svg></button>
+  <button id="bFocus" type="button" title="Фокус: чат / вільно" aria-label="Фокус на чаті чи вільно"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="11" rx="1.6"/><path d="M9 20h6M12 16v4"/></svg><svg class="if" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/></svg></button>
+  <button id="bQ" type="button" title="Якість" aria-label="Якість"><svg viewBox="0 0 24 24"><path d="M4.5 18v-4M10 18V9.5M15.5 18v-6.5M20.5 18V5"/></svg><i id="qlab"></i></button>
+  <button id="bHide" type="button" title="Сховати" aria-label="Сховати інтерфейс"><svg viewBox="0 0 24 24"><path d="M3.5 3.5l17 17"/><path d="M10.4 6.1A9.6 9.6 0 0 1 12 6c6 0 9.5 6 9.5 6a16.7 16.7 0 0 1-3 3.6M6.6 7.7C4 9.5 2.5 12 2.5 12s3.5 6 9.5 6c1.1 0 2.100-.2 3-.5"/></svg></button>
+</div><div id="haze"></div><div id="ctag"></div><div id="chelp">!вліво !вправо !вперед !назад !екран !вікно !диван</div><div id="hint"></div><div class="stk" id="stkL"><i></i></div><div class="stk" id="stkR"><i></i></div>
+<button id="dirhint" type="button" aria-label="Режим режисера"></button>
+
+<script type="importmap">
+{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}
+</script>
+<script type="module" src="svitlo.js?v=1"></script>
+<script type="module" src="pigulka2.js?v=5"></script>
+<script type="module" src="app.js?v=1912h_f16"></script>
+</body>
+</html>

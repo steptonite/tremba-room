@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#120c0b">
+<meta name="robots" content="noindex,nofollow">
+<title>Кімната для сцени</title>
+<style>
+@font-face{font-family:"Fixel";src:url("fonts/FixelVariable.ttf") format("truetype");font-weight:100 900;font-display:swap}
+:root{--bg:#120c0b;--amber:#e9a23b;--paper:#f0e4cf;--dim:#8c7c64;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--paper);font-family:"Fixel",system-ui,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh;display:flex;justify-content:center}
+main{width:min(1040px,100%);padding:28px 20px 48px;display:grid;gap:22px}
+h1{font-size:22px;font-weight:700;color:var(--amber)}
+.sub{color:var(--dim);font-size:14px;margin-top:4px}
+#pv{position:relative;width:100%;aspect-ratio:16/9;background:#0b0806;border:1px solid rgba(233,162,59,.25)}
+#pv iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px}
+.f{display:grid;gap:8px;align-content:start}
+.f>span,.lab{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.seg{display:flex;border:1px solid rgba(233,162,59,.4);border-radius:2px;overflow:hidden}
+.seg button{flex:1;height:44px;font:inherit;color:var(--paper);background:none;border:0;cursor:pointer;font-size:14px}
+.seg button+button{border-left:1px solid rgba(233,162,59,.25)}
+.seg button.on{background:var(--amber);color:#150d03;font-weight:600}
+input[type=text],input[type=password]{height:44px;background:#150d0a;color:var(--paper);border:1px solid rgba(233,162,59,.4);padding:0 12px;font:inherit;font-size:15px;border-radius:2px;width:100%}
+label.chk{display:flex;gap:10px;align-items:center;height:44px;font-size:15px;cursor:pointer}
+label.chk input{width:20px;height:20px;accent-color:var(--amber)}
+.btn{height:44px;padding:0 18px;border:1px solid rgba(233,162,59,.55);color:var(--amber);background:none;font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;border-radius:2px;cursor:pointer}
+.btn:hover{background:rgba(233,162,59,.1)}
+.btn.main{background:var(--amber);color:#150d03;border-color:var(--amber)}
+.link{font-family:var(--mono);font-size:12px;color:var(--paper);background:#150d0a;border:1px solid rgba(233,162,59,.25);padding:12px;word-break:break-all;line-height:1.5;min-height:46px}
+.how{color:var(--dim);font-size:14px;line-height:1.5}
+.gate{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.gate input{max-width:240px}
+#bad{color:#d4694f;font-size:14px}
+.slots{display:flex;gap:8px;flex-wrap:wrap}.slots .btn{padding:0;width:48px}.slots .btn.has{background:rgba(233,162,59,.18)}
+#list{display:grid;gap:8px}.cr{display:grid;grid-template-columns:28px 96px minmax(120px,1fr) repeat(3,minmax(70px,90px));gap:8px;align-items:center;padding:8px;border:1px solid rgba(233,162,59,.18);border-radius:3px}
+.cr.has{border-color:rgba(233,162,59,.5)}.cr b{font-family:var(--mono);color:var(--amber)}.cr img{width:96px;height:54px;object-fit:cover;background:#0b0806;border:1px solid rgba(233,162,59,.15)}
+.cr input[type=text]{height:36px;font-size:14px}.cr input[type=number]{height:36px;width:100%;background:#150d0a;color:var(--paper);border:1px solid rgba(233,162,59,.4);padding:0 6px;font:inherit}.cr input[type=range]{width:100%;accent-color:var(--amber)}
+.cr label{font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--dim);display:grid;gap:2px}.cr .acts{grid-column:2/-1;display:flex;gap:6px;flex-wrap:wrap}.cr .acts .btn{height:34px;padding:0 10px;font-size:11px}
+textarea{width:100%;background:#150d0a;color:var(--paper);border:1px solid rgba(233,162,59,.3);padding:8px;font:12px var(--mono)}
+@media (max-width:700px){.cr{grid-template-columns:28px 96px 1fr}.cr label{grid-column:span 1}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <div><h1>Кімната для сцени</h1><p class="sub">Дрон літає сам. Чат стрімера — на проекторі в кадрі.</p></div>
+  <div id="pv"><iframe id="fr" title="Прев'ю" allow=""></iframe></div>
+
+  <section id="locked" class="gate">
+    <input id="code" type="password" placeholder="Код головного стрімера" autocomplete="off" aria-label="Код головного стрімера">
+    <button class="btn" id="enter" type="button">Увійти</button><span id="bad" hidden>Код не підходить</span>
+  </section>
+
+  <section id="open" hidden style="display:grid;gap:22px">
+    <div class="grid">
+      <div class="f"><span>Якість</span><div class="seg" id="sq"><button data-v="low">Низька</button><button data-v="mid" class="on">Середня</button><button data-v="high">Повна</button></div></div>
+      <div class="f"><span>Кадри на секунду</span><div class="seg" id="sf"><button data-v="30" class="on">30</button><button data-v="60">60</button></div></div>
+      <div class="f"><span>Фокус дрона</span><div class="seg" id="sx"><button data-v="chat" class="on">Чат</button><button data-v="free">Вільно</button><button data-v="window">Вікно</button></div></div>
+      <div class="f"><span>Де полотно з чатом у кадрі</span><div class="seg" id="sa"><button data-v="center" class="on">По центру</button><button data-v="bl">Як їхній чат</button><button data-v="box">Права верхня</button></div></div>
+      <div class="f"><span>Ефекти</span><div class="seg" id="sfx"><button data-v="0">Вимк</button><button data-v="1" class="on">Легкі</button><button data-v="2">Повні</button></div></div>
+      <label class="f"><span>Канал</span><input type="text" id="ch" value="thetremba" maxlength="25" autocomplete="off"></label>
+    </div>
+    <div class="grid">
+      <label class="chk"><input type="checkbox" id="cmd" checked>Команди з чату</label>
+      <label class="chk"><input type="checkbox" id="vw">Глядачі керують</label>
+      <label class="chk"><input type="checkbox" id="help">Підказка внизу кадру</label>
+    </div>
+    <div class="f"><span>Заглушка на полотні</span><div class="gate"><button class="btn" id="out" type="button">Показати заглушку</button></div><p class="how">Те саме модератор робить командою в чаті. Назад — повторне натискання.</p></div>
+    <div class="f"><span>Посилка (привітання)</span><div class="gate"><button class="btn main" id="gstart" type="button">Посилка</button><button class="btn" id="gopen" type="button">Відкрити зараз</button><button class="btn" id="greset" type="button">Скинути</button><button class="btn" id="gstudio" type="button">До студії</button><label class="chk"><input type="checkbox" id="gsim">Тестовий чат</label></div><p class="how">«Посилка» запускає сцену в прев'ю й додає &amp;gift=1 до посилання для OBS. Чат відкриває її командою !відкрити. «Тестовий чат» — фейкові глядачі для репетиції (у посилання для OBS не потрапляє).</p></div>
+    <div class="f"><span>Ракурси !кам1 – !кам9</span>
+      <div class="gate"><button class="btn main" id="setc" type="button">Поставити камеру</button><button class="btn" id="resc" type="button" hidden>Скинути всі</button><label class="chk"><input type="checkbox" id="tour" checked>Автопілот літає по моїх ракурсах</label></div>
+      <div id="cpanel" hidden class="f"><p class="how">Політай у кадрі (WASD, Q/E, мишка), підбери кадр і натисни «Зберегти» в потрібному рядку. Без збережених працюють стандартні.</p>
+        <div id="list"></div>
+        <div class="gate"><button class="btn" id="exp" type="button">Експорт JSON</button><button class="btn" id="imp" type="button">Імпорт JSON</button><button class="btn" id="done" type="button">Готово, до прев'ю</button></div>
+        <textarea id="io" rows="3" placeholder="Тут зʼявиться експорт; для імпорту вставте JSON і натисніть Імпорт"></textarea></div>
+    </div>
+    <div class="f" id="brandbox"><span>Реклама, QR і банка в кімнаті</span><p class="how">Тут можна швидко показати чи сховати елемент і оновити суму в банці. Змінити, що де висить: відкрийте index.html?edit (див. BRAND_README.md).</p>
+      <div id="blist"></div><div class="gate"><button class="btn" id="breset" type="button">Скинути ручні значення</button></div></div>
+    <div class="f"><span>Посилання для OBS</span><div class="link" id="lnk"></div>
+      <div class="gate"><button class="btn main" id="cp" type="button">Копіювати посилання для OBS</button><span id="ok" class="how" hidden>Скопійовано</span></div>
+      <p class="how">OBS: Джерела → + → Браузер → вставити посилання, ширина 960, висота 540.</p></div>
+  </section>
+</main>
+<script src="obs.js"></script>
+</body>
+</html>

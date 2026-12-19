@@ -1,0 +1,9 @@
+Усі звуки — CC0 1.0 (публічне надбання), Freesound, HQ-прев'ю, оброблено (обрізка, гучність).
+open  — kyles, "box cardboard open part flaps" https://freesound.org/people/kyles/sounds/452567/
+card  — SpaceJoe, "Quiet Page Turn - 8" https://freesound.org/people/SpaceJoe/sounds/484968/
+msg   — Robo9418, "Wooden Short Click!" https://freesound.org/people/Robo9418/sounds/840321/
+mile  — schreibsel, "Chime" https://freesound.org/people/schreibsel/sounds/539915/
+puff  — tlcolbe, "Blowing Out Candle_more airy" https://freesound.org/people/tlcolbe/sounds/406648/
+pop   — Streety, "partypopper" https://freesound.org/people/Streety/sounds/26349/
+fw    — ted, "Distant Fireworks 1" https://freesound.org/people/ted/sounds/434225/
+room  — cMilan, "Apartment Room Tone" https://freesound.org/people/cMilan/sounds/426767/ (за замовчуванням вимкнено: не в index.json)
