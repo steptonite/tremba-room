@@ -213,3 +213,13 @@ html.efir.efir-obs #efir .cam .nm{display:none}
 html.efir:not(.mt) #efTrain,html.efir:not(.ty) #efJar,html.efir:not(.ty) #efSubs,html.efir:not(.ty) #efTop,html.efir:not(.ty) #efToast{display:none!important}
 html.efir-chat-off #efChat{display:none!important}
 #efir .cam .lbl,#efir .cam .nm{display:none!important}
+
+
+#efChat .rows{position:relative;-webkit-mask-image:linear-gradient(180deg,transparent 0,rgba(0,0,0,.35) 24px,#000 66px);mask-image:linear-gradient(180deg,transparent 0,rgba(0,0,0,.35) 24px,#000 66px)}
+#efChat .rin{display:flex;flex-direction:column;flex:none;position:relative;will-change:transform}
+#efChat .ro,#efChat .ro.in,#efChat .ro.out{display:block;grid-template-rows:none;transition:opacity .3s ease-out}
+#efChat .ro{opacity:0}#efChat .ro.in{opacity:1}#efChat .ro.out{opacity:0;transition:opacity .25s}
+#efChat .ri{min-height:0;overflow:visible}
+#efChat .em{width:1.6em;height:1.6em;object-fit:contain;margin:-.3em 2px;vertical-align:middle;flex:none}
+#efChat .bd{object-fit:contain;flex:none}
+@media (prefers-reduced-motion:reduce){#efChat .ro,#efChat .ro.in,#efChat .ro.out{transition:none}}

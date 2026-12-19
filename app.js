@@ -1253,6 +1253,10 @@ function emLazy(w) {
   fetch("https://7tv.io/v3/gql", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query: 'query($q:String!){emotes(query:$q,limit:5,filter:{exact_match:true,case_sensitive:true},sort:{value:"popularity",order:DESCENDING}){items{id name}}}', variables: { q: w } }) }).then((r) => r.json()).then((j) => {
     const it = (j?.data?.emotes?.items || []).find((x) => x.name === w);
     EMS[w] = it ? it.id : 0;
+    {
+      const ks = Object.keys(EMS);
+      if (ks.length > 600) for (const k of ks.slice(0, ks.length - 500)) delete EMS[k];
+    }
     try {
       localStorage.setItem("emS", JSON.stringify(EMS));
     } catch {
@@ -1273,11 +1277,61 @@ window.__animN = () => [...imgs.values()].filter((o) => o.fr).length;
 function retok(m) {
   m.toks = m.toks.map((t) => t.t && EMN.has(t.t) ? { e: EMN.get(t.t), n: t.t } : t);
 }
+const ANI = { vis: false, pass: 0, bytes: 0, cap: 60 * 1024 * 1024, run: 0, maxRun: 2, wait: [], maxH: 64, maxF: 40, maxQ: 30, ev: 0 };
+const ANIM = ANI;
+const IMG_MAX = 600, IMG_KEEP = 450;
+window.__animMem = () => ({ bytes: ANI.bytes, mb: +(ANI.bytes / 1048576).toFixed(1), anim: [...imgs.values()].filter((o) => o.fr).length, imgs: imgs.size, wait: ANI.wait.length, run: ANI.run, evicted: ANI.ev });
+function aniFree(o) {
+  if (o.fr) {
+    for (const b of o.fr) {
+      try {
+        b.close();
+      } catch {
+      }
+    }
+    ANI.bytes -= o.bytes || 0;
+    o.fr = null;
+    o.bytes = 0;
+    ANI.ev++;
+  }
+}
+function aniEvict(keep) {
+  if (ANI.bytes <= ANI.cap) return;
+  const c = [];
+  for (const o of imgs.values()) if (o.fr && o !== keep) c.push(o);
+  c.sort((x, y) => (x.seen || 0) - (y.seen || 0));
+  for (const o of c) {
+    if (ANI.bytes <= ANI.cap) break;
+    aniFree(o);
+    chat.dirty = true;
+  }
+}
+function imgsPurge() {
+  if (imgs.size <= IMG_MAX) return;
+  let n = imgs.size;
+  for (const [k, o] of imgs) {
+    if (n <= IMG_KEEP) break;
+    if (!o.em || ANI.pass - (o.seen || 0) < 3) continue;
+    aniFree(o);
+    o.gone = true;
+    try {
+      o.im.onload = o.im.onerror = null;
+      o.im.src = "";
+    } catch {
+    }
+    imgs.delete(k);
+    n--;
+  }
+}
 function emoteImg(id) {
   let o = imgs.get(id);
-  if (o) return o;
+  if (o) {
+    o.seen = ANI.pass;
+    if (o.anim && !o.fr && !o.dec && o.ok && !o.bad) aniQueue(o);
+    return o;
+  }
   const im = new Image();
-  o = { im, ok: false, err: false };
+  o = { im, ok: false, err: false, em: true, seen: ANI.pass, url: "", dec: false, anim: false, bad: false };
   imgs.set(id, o);
   im.crossOrigin = "anonymous";
   im.onload = () => {
@@ -1290,53 +1344,125 @@ function emoteImg(id) {
     chat.emoteErr++;
     chat.dirty = true;
   };
-  im.src = EMU(id);
-  decodeAnim(o, im.src);
+  o.url = EMU(id);
+  im.src = o.url;
+  aniQueue(o);
+  imgsPurge();
   return o;
 }
-const ANIM = { vis: false };
+function aniQueue(o) {
+  if (o.dec || o.bad || !("ImageDecoder" in window)) return;
+  o.dec = true;
+  ANI.wait.push(o);
+  while (ANI.wait.length > ANI.maxQ) {
+    const d = ANI.wait.shift();
+    d.dec = false;
+  }
+  aniPump();
+}
+function aniPump() {
+  while (ANI.run < ANI.maxRun && ANI.wait.length) {
+    const o = ANI.wait.pop();
+    if (ANI.pass - (o.seen || 0) > 3 && o.anim) {
+      o.dec = false;
+      continue;
+    }
+    ANI.run++;
+    decodeAnim(o, o.url).catch(() => {
+    }).finally(() => {
+      ANI.run--;
+      o.dec = false;
+      aniPump();
+    });
+  }
+}
 async function decodeAnim(o, url) {
-  if (!("ImageDecoder" in window)) return;
   try {
     const r = await fetch(url);
-    if (!r.ok) return;
+    if (!r.ok) {
+      o.bad = true;
+      return;
+    }
     const type = (r.headers.get("content-type") || "image/webp").split(";")[0].trim();
-    if (!/^image\/(webp|gif|png|avif)$/.test(type) || !await ImageDecoder.isTypeSupported(type)) return;
+    if (!/^image\/(webp|gif|png|avif)$/.test(type) || !await ImageDecoder.isTypeSupported(type)) {
+      o.bad = true;
+      return;
+    }
     const dec = new ImageDecoder({ data: await r.arrayBuffer(), type });
     await dec.tracks.ready;
     await dec.completed;
     const tr = dec.tracks.selectedTrack;
     if (!tr || !tr.animated || tr.frameCount < 2) {
       dec.close();
+      o.bad = true;
       return;
     }
-    const N = Math.min(tr.frameCount, 90), fr = [], du = [];
-    let tot = 0;
-    for (let i = 0; i < N; i++) {
-      const { image } = await dec.decode({ frameIndex: i });
-      const d = Math.max(20, (image.duration || 1e5) / 1e3);
-      fr.push(await createImageBitmap(image));
-      image.close();
-      du.push(d);
-      tot += d;
+    o.anim = true;
+    const FC = tr.frameCount, N = Math.min(FC, ANI.maxF), idx = [];
+    for (let k = 0; k < N; k++) idx.push(Math.floor(k * FC / N));
+    const fr = [], du = [];
+    let tot = 0, bytes = 0;
+    try {
+      for (let k = 0; k < N; k++) {
+        const { image } = await dec.decode({ frameIndex: idx[k] });
+        const w0 = image.displayWidth || image.codedWidth || 64, h0 = image.displayHeight || image.codedHeight || 64, sc = Math.min(1, ANI.maxH / h0), w = Math.max(1, Math.round(w0 * sc)), h = Math.max(1, Math.round(h0 * sc));
+        const span = (k + 1 < N ? idx[k + 1] : FC) - idx[k], d = Math.max(20, (image.duration || 1e5) / 1e3) * span;
+        const bm = await createImageBitmap(image, { resizeWidth: w, resizeHeight: h, resizeQuality: "medium" });
+        image.close();
+        fr.push(bm);
+        du.push(d);
+        tot += d;
+        bytes += w * h * 4;
+      }
+    } catch (e) {
+      dec.close();
+      for (const b of fr) {
+        try {
+          b.close();
+        } catch {
+        }
+      }
+      o.bad = true;
+      return;
     }
     dec.close();
+    if (o.gone) {
+      for (const b of fr) {
+        try {
+          b.close();
+        } catch {
+        }
+      }
+      return;
+    }
+    if (o.fr) aniFree(o);
     o.fr = fr;
     o.du = du;
     o.tot = tot;
+    o.bytes = bytes;
+    ANI.bytes += bytes;
     chat.dirty = true;
+    aniEvict(o);
   } catch {
+    o.bad = true;
   }
 }
 function emoteFrame(o, now) {
   if (!o.fr) return o.im;
-  ANIM.vis = true;
-  let t = now % o.tot;
+  ANI.vis = true;
+  let t = now % o.tot, f = o.fr[o.fr.length - 1];
   for (let i = 0; i < o.fr.length; i++) {
     t -= o.du[i];
-    if (t < 0) return o.fr[i];
+    if (t < 0) {
+      f = o.fr[i];
+      break;
+    }
   }
-  return o.fr[o.fr.length - 1];
+  if (!f.width) {
+    o.fr = null;
+    return o.im;
+  }
+  return f;
 }
 function fixColor(c, name) {
   if (!/^#[0-9a-f]{6}$/i.test(c || "")) {
@@ -1387,6 +1513,7 @@ function onLine(line) {
       const nw = performance.now(), msg = { name: "", color: "#ffbf6b", mod: false, act: true, agg: false, toks: [{ t: "★ " + tx }], lines: null, badges: [], id: "", login: "", born: nw };
       layout1(msg);
       chat.msgs.push(msg);
+      if (chat.msgs.length > 400) chat.msgs.shift();
       chat.last = nw;
       chat.scroll += msg.lines.length * LH;
       chat.dirty = true;
@@ -1543,6 +1670,8 @@ function addMsg(login, text, tags) {
   chat.total++;
   chat.scroll += msg.lines.length * LH;
   chat.dirty = true;
+  (chat.rec || (chat.rec = [])).push([chat.last, login.toLowerCase()]);
+  if (chat.rec.length > 200) chat.rec.shift();
 }
 const wcache = /* @__PURE__ */ new Map();
 function tw(s, f) {
@@ -1577,17 +1706,48 @@ window.__setCard = (on) => {
   chat.dirty = true;
   if (on) cardLoad();
 };
-window.__cardInfo = () => ({ on: CARDM, live: CARDI.live, ok: CARDI.ok, name: CARDI.name });
-function cardLoad() {
+window.__cardInfo = () => ({ on: CARDM, live: CARDI.live, show: CARDI.show, sI: CARDI.sI, sD: CARDI.sD, ok: CARDI.ok, name: CARDI.name });
+const CARD_FRESH = 18e4;
+function chatActive() {
+  const n = performance.now(), r = chat.rec || [], who = /* @__PURE__ */ new Set();
+  let c = 0;
+  for (let i = r.length - 1; i >= 0 && n - r[i][0] < 6e4; i--) {
+    c++;
+    who.add(r[i][1]);
+  }
+  return c >= 5 && who.size >= 5;
+}
+function cardEval() {
+  const n = Date.now(), C = CARDI, fr = (t) => t && n - t < CARD_FRESH;
+  const lv = fr(C.tI) && C.sI === true || fr(C.tD) && C.sD === true;
+  let off = !lv && fr(C.tI) && C.sI === false && fr(C.tD) && C.sD === false;
+  if (off && chatActive()) off = false;
+  C.live = lv;
+  C.show = lv || off;
+  return C.show;
+}
+window.__cardEval = cardEval;
+function cardLoad(force) {
   const now = performance.now();
-  if (CARDI.t && now - CARDI.t < 6e4) return;
+  if (CARDI.t && now - CARDI.t < (force ? 8e3 : 4e4)) return;
   CARDI.t = now;
   if (!CARDI.name) CARDI.name = CH;
-  fetch("https://api.ivr.fi/v2/twitch/user?login=" + encodeURIComponent(CH)).then((r) => r.ok ? r.json() : null).then((j) => {
+  const to = () => {
+    try {
+      return AbortSignal.timeout(9e3);
+    } catch {
+      return void 0;
+    }
+  };
+  const fa = fetch("https://api.ivr.fi/v2/twitch/user?login=" + encodeURIComponent(CH), { cache: "no-store", signal: to() }).then((r) => r.ok ? r.json() : null).catch(() => null).then((j) => {
     const u = Array.isArray(j) ? j[0] : j;
-    if (!u) return;
+    if (!u || typeof u !== "object") {
+      CARDI.sI = null;
+      return null;
+    }
+    CARDI.sI = !!u.stream;
+    CARDI.tI = Date.now();
     CARDI.name = u.displayName || u.login || CH;
-    CARDI.live = !!u.stream;
     chat.dirty = true;
     if (u.logo && /^https:\/\/static-cdn\.jtvnw\.net\//.test(u.logo) && qs.get("noavatar") !== "1" && u.logo !== (CARDI.src || "")) {
       CARDI.src = u.logo;
@@ -1603,15 +1763,38 @@ function cardLoad() {
       };
       im.src = u.logo;
     }
+    return CARDI.sI;
+  });
+  fa.then((si) => {
+    if (si === true) {
+      CARDI.sD = null;
+      cardEval();
+      chat.dirty = true;
+      return;
+    }
+    return fetch("https://decapi.me/twitch/uptime/" + encodeURIComponent(CH), { cache: "no-store", signal: to() }).then((r) => r.ok ? r.text() : "").catch(() => "").then((tx) => {
+      tx = String(tx || "").trim().slice(0, 200);
+      if (/\bis offline\b/i.test(tx)) {
+        CARDI.sD = false;
+        CARDI.tD = Date.now();
+      } else if (/^\d+\s+(second|minute|hour|day|week|month|year)/i.test(tx)) {
+        CARDI.sD = true;
+        CARDI.tD = Date.now();
+      } else CARDI.sD = null;
+      cardEval();
+      chat.dirty = true;
+    });
   }).catch(() => {
   });
 }
 let CARDK = 0, CARDK_T = 0;
-setInterval(() => {
-  if (CARDM || chat.mode === "off") cardLoad();
-}, 15e3);
-setTimeout(() => cardLoad(), 600);
+setInterval(() => cardLoad(true), 45e3);
+setTimeout(() => cardLoad(true), 600);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) cardLoad(true);
+});
 function cardDraw(ck) {
+  cardEval();
   const t = performance.now(), cx = CW / 2, cy = 268, R = 150;
   go.save();
   go.globalAlpha = ck;
@@ -1658,6 +1841,8 @@ function cardDraw(ck) {
   go.shadowBlur = 8;
   go.fillText(CARDI.name || CH, cx, cy + R + 96);
   go.shadowBlur = 0;
+  const ga0 = go.globalAlpha;
+  if (!CARDI.show) go.globalAlpha = 0;
   const lab = CARDI.live ? "наживо" : "офлайн", pu = CARDI.live ? 0.55 + 0.45 * Math.sin(t / 550) : 1;
   go.font = "600 34px Fixel, system-ui, sans-serif";
   const pw = go.measureText(lab).width + 92, ph = 60, py = cy + R + 124;
@@ -1677,6 +1862,7 @@ function cardDraw(ck) {
   go.fillStyle = CARDI.live ? "#fff" : "rgba(235,238,245,.95)";
   go.textAlign = "left";
   go.fillText(lab, cx - pw / 2 + 52, py + 42);
+  go.globalAlpha = ga0;
   go.textAlign = "center";
   go.font = "400 22px Fixel, system-ui, sans-serif";
   go.fillStyle = "rgba(255,255,255,.4)";
@@ -1777,6 +1963,7 @@ function drawOffline(t) {
 }
 function drawChatRaw(now) {
   ANIM.vis = false;
+  ANI.pass++;
   const off = !chat.last || now - chat.last > OFFLINE_MS;
   if (off && CARDK > 0.995) {
     drawOffline(now);
@@ -3685,7 +3872,7 @@ function tick(now, noloop) {
     const FURN = `shell/room_${OBS || qs.has("q") ? QUAL : "high"}_furn.splat`;
     const STUB = new Uint8Array(32);
     STUB.set([255, 128, 128, 128], 28);
-    const bytes = FULL || qs.has("furn") ? await fetchProgress(FULL ? ROOM : FURN, (f, got, tot) => ldSplat(got, tot)) : STUB;
+    let bytes = FULL || qs.has("furn") ? await fetchProgress(FULL ? ROOM : FURN, (f, got, tot) => ldSplat(got, tot)) : STUB;
     meta = await metaP;
     setPct(85, "Готуємо кімнату…");
     if (!FULL) {
@@ -3726,6 +3913,8 @@ function tick(now, noloop) {
         console.warn("gobo mesh", err);
       }
     }
+    bytes = null;
+    goboBuf = null;
     setPct(86, "Розставляємо вікно, гірлянду й сніг");
     try {
       if (!AT1) addCeil();
@@ -3814,18 +4003,28 @@ function tick(now, noloop) {
     {
       const ctx = { scene, THREE, camera, renderer, qs, OBS, meta };
       window.__ctx = ctx;
-      (qs.get("snow") === "v21" ? import("./ny.js") : import("./ny_v26.js?v=48")).then((m) => m.initNy(ctx)).catch((e) => console.warn("ny", e));
+      (qs.get("snow") === "v21" ? import("./ny.js") : import("./ny_v26.js?v=54")).then((m) => m.initNy(ctx)).catch((e) => console.warn("ny", e));
       import("./kut.js?v=8").then((m) => m.initKut(ctx)).catch((e) => console.warn("kut", e));
-      if (qs.get("vikno20") !== "0") import("./vikno20.js?v=71").then((m) => m.initVikno20(ctx)).catch((e) => console.warn("vikno20", e));
+      if (qs.get("vikno20") !== "0") import("./vikno20.js?v=72").then((m) => m.initVikno20(ctx)).catch((e) => console.warn("vikno20", e));
       if (qs.get("stina") === "1") import("./stina1.js?v=1").then((m) => m.initStina(ctx)).catch((e) => console.warn("stina", e));
       import("./polit.js?v=kam4").then((m) => m.initPolit(ctx)).catch((e) => console.warn("polit", e));
       import("./lampa.js?v=2").then((m) => m.initLampa({ THREE, scene, qs, room: ROOM })).catch((e) => console.warn("lampa", e));
       if (qs.get("koridor") !== "0") import("./koridor.js?v=d7").then((m) => m.initKoridor({ THREE, scene, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("koridor", e));
+      import("./linza.js?v=1").then((m) => {
+        const lt = m.initLinza({ scene, THREE, camera, meta: ctx.meta });
+        if (lt) {
+          const ll = () => {
+            requestAnimationFrame(ll);
+            if (!document.hidden) lt();
+          };
+          ll();
+        }
+      }).catch((e) => console.warn("linza", e));
       import("./kolizia.js?v=1").then((m) => m.initKolizia()).catch((e) => console.warn("kolizia", e));
       import("./chat_ny.js").then((m) => m.initChatNy(ctx)).catch((e) => console.warn("chat_ny", e));
       import("./testpanel.js?v=fw0").then((m) => m.initTestpanel()).catch((e) => console.warn("testpanel", e));
       import("./keruvannia.js?v=1").then((m) => m.initKeruvannia(ctx)).catch((e) => console.warn("keruvannia", e));
-      if (qs.get("efir") === "1") import("./efir.js?v=ef15").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
+      if (qs.get("efir") === "1") import("./efir.js?v=ef19").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
       import("./vikno.js?v=fw0").then((m) => m.initVikno(ctx)).catch((e) => console.warn("vikno", e));
       import("./fishky.js?v=sv3").then((m) => m.initFishky(ctx)).catch((e) => console.warn("fishky", e));
       import("./svitlo_glow.js?v=3").then((m) => m.initSvitloGlow(ctx)).catch((e) => console.warn("svitlo_glow", e));

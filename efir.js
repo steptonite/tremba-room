@@ -83,7 +83,7 @@ async function initEfir(ctx) {
   const html = document.documentElement;
   const lk = el("link");
   lk.rel = "stylesheet";
-  lk.href = "efir.css?v=9";
+  lk.href = "efir.css?v=10";
   document.head.appendChild(lk);
   await new Promise((r) => {
     lk.onload = r;
@@ -104,7 +104,7 @@ async function initEfir(ctx) {
    <div class="tile cam t-br"></div></div>
    <div class="ew glass off" id="efJar" data-id="jar"></div><div class="ew glass off" id="efTrain" data-id="train"></div>
    <div class="ew txt off" id="efSubs" data-id="subs"></div><div class="ew txt off" id="efTop" data-id="top"></div>
-   <div class="ew glass" id="efChat" data-id="chat" data-anchor="b"><div class="rows"></div></div>
+   <div class="ew glass" id="efChat" data-id="chat" data-anchor="b"><div class="rows"><div class="rin"></div></div></div>
    <div class="ew glass" id="efToast" data-id="toast"></div><canvas id="efFw" width="1920" height="1080"></canvas>`;
   document.body.appendChild(root);
   const stage = document.getElementById("stage");
@@ -607,7 +607,7 @@ async function initEfir(ctx) {
   if (TEST) addEventListener("keydown", (e) => {
     if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[1-5]$/.test(e.key)) key(e.key);
   });
-  const CHT = $("#efChat", root), ROWS = $(".rows", CHT), badgeMap = {}, emoMap = /* @__PURE__ */ new Map();
+  const CHT = $("#efChat", root), ROWS = $(".rows", CHT), RIN = $(".rin", ROWS), badgeMap = {}, emoMap = /* @__PURE__ */ new Map();
   async function loadBadges() {
     for (const u of ["https://api.ivr.fi/v2/twitch/badges/global", "https://api.ivr.fi/v2/twitch/badges/channel?login=" + CH]) {
       const j = await fj(u);
@@ -661,6 +661,84 @@ async function initEfir(ctx) {
       t.replaceWith(document.createTextNode(t.alt || ""));
     }
   }, true);
+  const CQ = { q: [], last: -1e9, off: 0, raf: 0, tm: 0, dropped: 0, lt: 0 }, CQ_MS = 300, CQ_MAX = 12, CQ_TAU = 0.095, RMOT = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  window.__efirQ = CQ;
+  function cqTrim() {
+    const vh = ROWS.clientHeight;
+    if (!vh) {
+      while (RIN.children.length > 8) RIN.firstElementChild.remove();
+      return;
+    }
+    const H = RIN.offsetHeight;
+    let k = RIN.firstElementChild;
+    while (k && RIN.children.length > 2 && vh - H + CQ.off + k.offsetTop + k.offsetHeight <= 0) {
+      const nx = k.nextElementSibling;
+      k.remove();
+      k = nx;
+    }
+    while (RIN.children.length > 60) RIN.firstElementChild.remove();
+  }
+  function cqTick(now) {
+    CQ.raf = 0;
+    const dt = Math.min(0.1, (now - (CQ.lt || now)) / 1e3);
+    CQ.lt = now;
+    if (CQ.off > 0) {
+      CQ.off *= Math.exp(-dt / CQ_TAU);
+      if (CQ.off < 0.3) CQ.off = 0;
+      RIN.style.transform = CQ.off ? "translate3d(0," + CQ.off.toFixed(2) + "px,0)" : "";
+    }
+    if (CQ.off > 0) CQ.raf = requestAnimationFrame(cqTick);
+    else CQ.lt = 0;
+  }
+  function cqFlush() {
+    CQ.tm = 0;
+    if (!CQ.q.length) return;
+    const now = performance.now();
+    CQ.last = now;
+    const batch = CQ.q;
+    CQ.q = [];
+    const vh = ROWS.clientHeight, still = RMOT || document.hidden || !vh;
+    const h0 = RIN.offsetHeight;
+    for (const ro of batch) RIN.appendChild(ro);
+    if (still) {
+      CQ.off = 0;
+      RIN.style.transform = "";
+    } else {
+      const h1 = RIN.offsetHeight;
+      CQ.off += Math.max(0, h1 - h0);
+      RIN.style.transform = "translate3d(0," + CQ.off.toFixed(2) + "px,0)";
+      if (!CQ.raf) {
+        CQ.lt = 0;
+        CQ.raf = requestAnimationFrame(cqTick);
+      }
+    }
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      for (const ro of batch) ro.classList.add("in");
+    }));
+    cqTrim();
+  }
+  function cqAdd(ro) {
+    if (html.classList.contains("efir-c3") && !window.__c3push || !ROWS.clientHeight || document.hidden) {
+      CQ.q.push(ro);
+      cqFlush();
+      return;
+    }
+    CQ.q.push(ro);
+    while (CQ.q.length > CQ_MAX) {
+      CQ.q.shift();
+      CQ.dropped++;
+    }
+    if (!CQ.tm) {
+      const w = Math.max(0, CQ_MS - (performance.now() - CQ.last));
+      CQ.tm = setTimeout(cqFlush, w);
+    }
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && CQ.q.length) {
+      clearTimeout(CQ.tm);
+      cqFlush();
+    }
+  });
   function addChat(login, text, tags) {
     window.__efirN = (window.__efirN || 0) + 1;
     tags = tags || {};
@@ -676,7 +754,7 @@ async function initEfir(ctx) {
       const [id, rs] = part.split(":");
       for (const r of (rs || "").split(",")) {
         const [a, b] = r.split("-").map(Number);
-        if (b >= a && /^\w{1,40}$/.test(id)) marks.push({ a, b, id });
+        if (b >= a && /^\w{1,64}$/.test(id)) marks.push({ a, b, id });
       }
     }
     marks.sort((x, y) => x.a - y.a);
@@ -701,20 +779,13 @@ async function initEfir(ctx) {
     ro.appendChild(ri);
     ro.dataset.id = tags.id || "";
     ro.dataset.login = String(login).toLowerCase();
-    ROWS.appendChild(ro);
     CHT.classList.add("has");
     try {
       window.__c3push && window.__c3push(ro, window.__ircT0);
     } catch (e) {
     }
-    requestAnimationFrame(() => requestAnimationFrame(() => ro.classList.add("in")));
     (window.__efirB = window.__efirB || []).length < 300 && window.__efirB.push({ b: tags.badges || "", n: row.querySelectorAll(".bd").length });
-    const live = [...ROWS.querySelectorAll(".ro")].filter((x) => !x.classList.contains("out"));
-    for (let k = 0; k < live.length - 8; k++) {
-      live[k].classList.add("out");
-      const o = live[k];
-      setTimeout(() => o.remove(), 300);
-    }
+    cqAdd(ro);
   }
   const seen = /* @__PURE__ */ new Set();
   window.__chatHooks = window.__chatHooks || [];
@@ -729,7 +800,7 @@ async function initEfir(ctx) {
     if (+tags.bits > 0) toast("bits", "◆", (tags["display-name"] || login) + ": " + tags.bits + " бітсів", "Дякуємо!");
   });
   {
-    const EMU = (k) => k[0] === "7" ? "https://cdn.7tv.app/emote/" + k.slice(2) + "/2x.webp" : k[0] === "b" ? "https://cdn.betterttv.net/emote/" + k.slice(2) + "/2x.webp" : k[0] === "f" ? "https://cdn.frankerfacez.com/emote/" + k.slice(2) + "/2" : "https://static-cdn.jtvnw.net/emoticons/v2/" + k + "/default/dark/2.0";
+    const EMU = (k) => k[1] === ":" && k[0] === "7" ? "https://cdn.7tv.app/emote/" + k.slice(2) + "/2x.webp" : k[1] === ":" && k[0] === "b" ? "https://cdn.betterttv.net/emote/" + k.slice(2) + "/2x.webp" : k[1] === ":" && k[0] === "f" ? "https://cdn.frankerfacez.com/emote/" + k.slice(2) + "/2" : "https://static-cdn.jtvnw.net/emoticons/v2/" + k + "/default/dark/2.0";
     const fromApp = (m) => {
       if (m.id) {
         if (seen.has(m.id)) return;
@@ -742,7 +813,7 @@ async function initEfir(ctx) {
       ro.appendChild(ri);
       ro.dataset.id = m.id || "";
       ro.dataset.login = m.login || "";
-      ROWS.appendChild(ro);
+      RIN.appendChild(ro);
     };
     try {
       for (const m of (window.__chat && window.__chat.msgs || []).slice(-8)) fromApp(m);
@@ -757,7 +828,7 @@ async function initEfir(ctx) {
     st2.style.cssText = "opacity:.8;font-size:20px;line-height:28px";
     CHT.appendChild(st2);
     const upd = () => {
-      const n = ROWS.querySelectorAll(".ro").length;
+      const n = RIN.children.length + CQ.q.length;
       st2.style.display = n ? "none" : "";
       if (!n) st2.textContent = TEST ? "демо-чат зараз почнеться…" : window.__chat && window.__chat.open ? "поки тихо" : "підключення до чату…";
     };
@@ -792,9 +863,9 @@ async function initEfir(ctx) {
     if (m) {
       const kill = (o) => {
         o.classList.add("out");
-        setTimeout(() => o.remove(), 450);
       };
-      for (const o of [...ROWS.children]) {
+      CQ.q = CQ.q.filter((o) => !(m[1] === "CLEARCHAT" ? !m[2] || o.dataset.login === String(m[2]).toLowerCase() : tags["target-msg-id"] && o.dataset.id === tags["target-msg-id"]));
+      for (const o of [...RIN.children]) {
         if (m[1] === "CLEARCHAT" ? !m[2] || o.dataset.login === String(m[2]).toLowerCase() : tags["target-msg-id"] && o.dataset.id === tags["target-msg-id"]) kill(o);
       }
       return;
@@ -975,7 +1046,7 @@ async function initEfir(ctx) {
     let on = qs.get("chat3d") !== "0";
     if (on) {
       html.classList.add("efir-c3");
-      import("./chat3d.js?v=4").then((m) => m.initChat3d({ scene: ctx.scene, THREE: ctx.THREE, camera, renderer, qs, CH })).catch((e) => {
+      import("./chat3d.js?v=7").then((m) => m.initChat3d({ scene: ctx.scene, THREE: ctx.THREE, camera, renderer, qs, CH })).catch((e) => {
         console.warn("chat3d", e);
         html.classList.remove("efir-c3");
       });

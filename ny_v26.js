@@ -787,7 +787,7 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     fragmentShader: `precision highp float; uniform sampler2D tState, tStat, tMask; uniform float uN, uCs; uniform vec2 uSO; uniform vec4 uDoor;
       float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vnz(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + vec2(1, 1)), f.x), f.y); }
-      void main(){ ivec2 c = ivec2(gl_FragCoord.xy); vec4 st = texelFetch(tStat, c, 0); float s0 = texelFetch(tState, c, 0).r; vec4 mk = texelFetch(tMask, c, 0); float ed = smoothstep(0.0, 1.0, mk.g) * mk.r * step(0.5, st.g) * (st.r > 0.3 ? 0.0 : 1.0); { vec2 wd = uSO + (vec2(c) + 0.5) * uCs; float dz = max(max(uDoor.y - uDoor.w - wd.y, wd.y - uDoor.z - uDoor.w), 0.0); float dd = wd.x < uDoor.x ? -10.0 : length(vec2(wd.x - uDoor.x, dz)) + (vnz(wd * 0.7) - 0.5) * 1.0; float zin = 1.0 - smoothstep(0.0, 1.0, max(max(uDoor.y - wd.y, wd.y - uDoor.z), 0.0)); float dm = mix(1.0, smoothstep(-5.0, -1.8, wd.x), zin); /* snih44f: біля отвору основний шар плавно опускається під коридорний меш (за висотою) */ s0 *= dm; ed *= dm; } /* snih44c: шар (товщина й покриття) плавно до 0 на лінії порога, хвиляста межа, без сходинок */ float cap = (mk.g * 4.0 + 0.5) * uCs * 1.19; /* кут укосу <=50° від межі */ gl_FragColor = vec4(min(s0 * ed, cap), ed, 0.0, 1.0); }`
+      void main(){ ivec2 c = ivec2(gl_FragCoord.xy); vec4 st = texelFetch(tStat, c, 0); float s0 = texelFetch(tState, c, 0).r; vec4 mk = texelFetch(tMask, c, 0); float ed = smoothstep(0.0, 1.0, mk.g) * mk.r * step(0.5, st.g) * (st.r > 0.3 ? 0.0 : 1.0); { vec2 wd = uSO + (vec2(c) + 0.5) * uCs; float dz = max(max(uDoor.y - uDoor.w - wd.y, wd.y - uDoor.z - uDoor.w), 0.0); float dd = wd.x < uDoor.x ? -10.0 : length(vec2(wd.x - uDoor.x, dz)) + (vnz(wd * 0.7) - 0.5) * 1.0; float zin = 1.0 - smoothstep(0.0, 1.0, max(max(uDoor.y - wd.y, wd.y - uDoor.z), 0.0)); float dm = mix(1.0, smoothstep(-5.0, -3.0, wd.x), zin); /* snih46: згасання лише x<-3, ямка біля порога (x -2.6..-1.2) прибрана */ /* snih44f: біля отвору основний шар плавно опускається під коридорний меш (за висотою) */ s0 *= dm; ed *= dm; } /* snih44c: шар (товщина й покриття) плавно до 0 на лінії порога, хвиляста межа, без сходинок */ float cap = (mk.g * 4.0 + 0.5) * uCs * 1.19; /* кут укосу <=50° від межі */ gl_FragColor = vec4(min(s0 * ed, cap), ed, 0.0, 1.0); }`
   });
   const blBlurMat = new THREE.ShaderMaterial({
     uniforms: { tIn: { value: null }, uN: { value: 256 } },
@@ -853,7 +853,7 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
         vec3 n = normalize(vN + 0.16 * vec3(vn(vW.xz * 9.0) - 0.5, 0.0, vn(vW.zx * 9.0 + 7.3) - 0.5)); vec3 L = normalize(vec3(0.55, 0.80, 0.12)); vec3 V = normalize(cameraPosition - vW);
         float nl = clamp(dot(n, L), 0.0, 1.0); float ao = 1.0 - 0.45 * smoothstep(0.0, 0.35, vLap);
         vec3 hem = mix(vec3(0.58, 0.67, 0.84), vec3(0.97, 0.98, 1.0), n.y * 0.5 + 0.5);
-        vec3 col = 0.90 * (hem * 0.52 + vec3(1.0, 0.97, 0.92) * nl * 0.50) * ao * clamp(uLight, 0.6, 1.1); { vec3 Lc = texture2D(tLight, (vW.xz - uSO) / (uCs * uN)).rgb; float ll = max(dot(Lc, vec3(0.2126, 0.7152, 0.0722)), 0.02); col *= clamp(ll / uLumRef, mix(0.93, 0.6, vContact), 1.15) * uRec * 0.9; /* snih44c: тінь лише контактна (<=0.4 од. від меблів) */ /* snih39: лише яскравість */ } /* snih38: колір = альбедо x локальне освітлення зі сплатів x recolor */ col = min(col, vec3(0.92));
+        vec3 col = 0.90 * (hem * 0.52 + vec3(1.0, 0.97, 0.92) * nl * 0.50) * ao * clamp(uLight, 0.6, 1.1); { vec3 Lc = texture2D(tLight, (vW.xz - uSO) / (uCs * uN)).rgb; float ll = max(dot(Lc, vec3(0.2126, 0.7152, 0.0722)), 0.02); col *= clamp(ll / uLumRef, mix(0.93, 0.6, vContact), 1.15) * uRec * 0.9; { float nk = 1.0 - smoothstep(0.50, 0.92, dot(vec3(uRec), vec3(0.2126, 0.7152, 0.0722))); col *= mix(vec3(1.0), vec3(1.14, 1.27, 1.50), nk); } /* snih45: увечері й уночі холодний відбитий тон, не бетон */ /* snih44c: тінь лише контактна (<=0.4 од. від меблів) */ /* snih39: лише яскравість */ } /* snih38: колір = альбедо x локальне освітлення зі сплатів x recolor */ col = min(col, vec3(0.92));
         vec2 gp = floor(vW.xz * 55.0); float sp = step(0.988, h21(gp)) * pow(max(dot(n, normalize(L + V)), 0.0), 6.0); col += vec3(0.07) * sp * (0.6 + 0.4 * sin(h21(gp + 3.0) * 40.0 + cameraPosition.x * 3.0));
         if (cameraPosition.y < vW.y - 0.02){ float dd = length(vW - cameraPosition); col = vec3(0.70, 0.84, 1.0) * (0.75 + 0.25 * vn(vW.xz * 5.0)) * exp(-dd / 14.0); } /* знизу: світла «стеля» */
         gl_FragColor = vec4(col, a); }`
@@ -878,9 +878,10 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     float kvn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(kh(i), kh(i + vec2(1, 0)), f.x), mix(kh(i + vec2(0, 1)), kh(i + vec2(1, 1)), f.x), f.y); }
     float fet(ivec2 c){ return texelFetch(tF, clamp(c, ivec2(0), ivec2(uFS) - 1), 0).r; }
     float fe(vec2 p){ vec2 q = (p - uFO.xy) / uFO.z - 0.5, f = fract(q); ivec2 c = ivec2(floor(q)); return mix(mix(fet(c), fet(c + ivec2(1, 0)), f.x), mix(fet(c + ivec2(0, 1)), fet(c + ivec2(1, 1)), f.x), f.y); }
-    float kin(vec2 p, vec4 kb, vec4 kw){ float ds = min(min(p.y - ${(KOR.Z0 + 0.02).toFixed(2)}, ${(KOR.Z1 - 0.02).toFixed(2)} - p.y), -0.5 - p.x); float ac = dot(p - kb.xy, kw.xy), dr = min(min(ac, kw.w - ac), kw.z - dot(p - kb.xy, kb.zw)); return mix(ds, dr, (1.0 - smoothstep(-5.8, -4.9, p.x))); } /* смуга отвору -> прямокутник коридору плавно */
-    float ktop(vec2 p, vec4 kb, vec4 kw){ float eF = mix(fe(p), uKY - uFY, (1.0 - smoothstep(-5.7, -5.0, p.x))); float dIn = kin(p, kb, kw);
-      float th = mix(1.45, 0.9, 1.0 - smoothstep(-13.0, -3.0, p.x)) * (1.0 + (kvn(p * 0.55) - 0.5) * 0.3) * uGr; th *= 1.0 + 0.25 * (1.0 - smoothstep(0.0, 0.7, dIn)); /* наметення/підйом до стін і косяків */ th -= 0.9 * smoothstep(-1.9, -0.5, p.x) * uGr; return uFY + eF + max(th, 0.0); }`;
+    vec2 kus(vec2 p){ vec2 q = p - vec2(-4.62, 10.95); return vec2(dot(q, vec2(0.169, 0.9856)), dot(q, vec2(-0.9856, 0.169))); } /* snih45: площина прорізу за кадрами 19.12: завіса (-4.62,10.95) -> одвірок (-3.72,16.2); u уздовж, s углиб коридору */
+    float kin(vec2 p, vec4 kb, vec4 kw){ vec2 u = kus(p); float ds = min(min(u.x - 0.3 * min(u.y, 0.0), 5.33 - u.x), -0.5 - p.x); float ac = dot(p - kb.xy, kw.xy), dr = min(min(ac, kw.w - ac), kw.z - dot(p - kb.xy, kb.zw)); return u.y < 0.12 ? ds : dr; }
+    float ktop(vec2 p, vec4 kb, vec4 kw){ float eF = mix(clamp(fe(p), -0.06, 0.08), uKY - uFY, (1.0 - smoothstep(-6.4, -4.4, p.x))); /* snih45 (19.12): висота = шар кімнати, без «язика» й сходинки */
+      float th = mix(0.74, 0.80, 1.0 - smoothstep(-9.0, -3.5, p.x)) * (1.0 + (kvn(p * 0.55) - 0.5) * 0.22 + (kvn(p * 1.7) - 0.5) * 0.07) * uGr; th -= 1.0 * smoothstep(-2.0, -0.5, p.x) * uGr; return uFY + eF + max(th, 0.0); }`;
   function korInit() {
     if (BL.kor) return;
     const A = KOR.A, B = KOR.B, C = KOR.C, L = Math.hypot(C[0] - B[0], C[1] - B[1]), W = Math.hypot(A[0] - B[0], A[1] - B[1]), d = [(C[0] - B[0]) / L, (C[1] - B[1]) / L], w = [(A[0] - B[0]) / W, (A[1] - B[1]) / W];
@@ -988,7 +989,8 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
         float dm = max((-3.0 - p.x) / ${WPM.toFixed(3)}, 0.0); float dk = exp(-1.6 * dm) * (1.0 - smoothstep(1.2, 2.0, dm)) * uNt; vDk = mix(1.0, dk, (1.0 - smoothstep(-6.5, -4.2, p.x))); /* темрява коридору як у koridor.js, на стику = кімната */
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`;
     let fs = blMeshMat.fragmentShader;
-    fs = fs.replace("varying float vT, vLap, vEd, vH, vHide, vContact;", "varying float vT, vLap, vEd, vH, vHide, vContact, vDk;").replace("gl_FragColor = vec4(col, a); }", "gl_FragColor = vec4(col * vDk, a); }");
+    const KDOOR = "bool kDoor(vec3 w, vec3 c){ vec2 a = w.xz - vec2(-4.62, 10.95), b = c.xz - vec2(-4.62, 10.95), n = vec2(-0.9856, 0.169); float sw = dot(a, n), sc = dot(b, n); if (sw < 0.0 || sc > 0.0) return true; float k = sc / (sc - sw), u = dot(mix(b, a, k), vec2(0.169, 0.9856)); return u > 0.0 && u < 5.02 && mix(c.y, w.y, k) < 3.0; } ";
+    fs = fs.replace("varying float vT, vLap, vEd, vH, vHide, vContact;", "varying float vT, vLap, vEd, vH, vHide, vContact, vDk; " + KDOOR).replace("gl_FragColor = vec4(col, a); }", "if (!kDoor(vW, cameraPosition)) discard; gl_FragColor = vec4(col * vDk, a); }");
     if (fs.indexOf("vDk;") < 0 || fs.indexOf("col * vDk") < 0) throw new Error("kor fs patch");
     const m = new THREE.ShaderMaterial({ uniforms: U2, vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: true, depthTest: true, side: THREE.DoubleSide });
     BL.kor = new THREE.Mesh(g, m);
@@ -1014,10 +1016,10 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
       transparent: true,
       depthWrite: false,
       depthTest: true,
-      vertexShader: `uniform float uTm, uScale, uNt, uKY; uniform vec4 uKB, uKW; attribute vec3 aR; varying float vA, vDp;
-        void main(){ float fall = fract(aR.z + uTm * (0.12 + 0.06 * aR.x)); float y = mix(3.2, uKY + 1.2, fall); vec2 p = uKB.xy + uKB.zw * (aR.x * uKW.z) + uKW.xy * (aR.y * uKW.w); p += vec2(sin(uTm * 0.7 + aR.z * 40.0), cos(uTm * 0.6 + aR.y * 30.0)) * 0.25;
+      vertexShader: `uniform float uTm, uScale, uNt, uKY; uniform vec4 uKB, uKW; attribute vec3 aR; varying float vA, vDp; ${KDOOR}
+        void main(){ float fall = fract(aR.z + uTm * (0.12 + 0.06 * aR.x)); float y = mix(3.2, uKY + 0.5, fall); vec2 p = uKB.xy + uKB.zw * (aR.x * uKW.z) + uKW.xy * (aR.y * uKW.w); p += vec2(sin(uTm * 0.7 + aR.z * 40.0), cos(uTm * 0.6 + aR.y * 30.0)) * 0.25;
           vec4 mv = viewMatrix * vec4(p.x, y, p.y, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(0.11 * uScale / max(-mv.z, 0.3), 1.5, 9.0);
-          float dm = max((-3.0 - p.x) / ${WPM.toFixed(3)}, 0.0); float dk = exp(-1.6 * dm) * (1.0 - smoothstep(1.2, 2.0, dm)) * uNt; vDp = 1.0 - smoothstep(-13.0, -4.2, p.x); vA = mix(1.0, dk, (1.0 - smoothstep(-6.5, -4.2, p.x))) * smoothstep(0.0, 0.08, fall) * (1.0 - smoothstep(0.92, 1.0, fall)); }`,
+          float dm = max((-3.0 - p.x) / ${WPM.toFixed(3)}, 0.0); float dk = exp(-1.6 * dm) * (1.0 - smoothstep(1.2, 2.0, dm)) * uNt; vDp = 1.0 - smoothstep(-13.0, -4.2, p.x); vA = mix(1.0, dk, (1.0 - smoothstep(-6.5, -4.2, p.x))) * smoothstep(0.0, 0.08, fall) * (1.0 - smoothstep(0.92, 1.0, fall)); if (!kDoor(vec3(p.x, y, p.y), cameraPosition)) vA = 0.0; }`,
       fragmentShader: `uniform float uLight; varying float vA, vDp; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float a = (1.0 - smoothstep(0.5, 1.0, r)) * 0.85 * vA; if (a < 0.02) discard; gl_FragColor = vec4(vec3(0.80, 0.88, 1.0) * 0.9 * uLight * vA * (1.0 - 0.4 * vDp), a); }`
     });
     BL.korF = new THREE.Points(fg, fm);
@@ -1113,9 +1115,66 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     for (let q = 0; q < n; q++) {
       if (!valid[q]) continue;
       const x = G.ox + (q % nx + 0.5) * c, z = G.oz + ((q / nx | 0) + 0.5) * c;
+      if (wh[q] > 0.45 && z > 10.3 && z < 17.2 && (x + 4.62) * -0.9856 + (z - 10.95) * 0.169 > -0.75) {
+        valid[q] = 0;
+        wh[q] = 0;
+        continue;
+      }
       if (x - 0.06338 * z + 0.02607 * (fy + wh[q]) - 25.0593 > -0.05) {
         valid[q] = 0;
         wh[q] = 0;
+      }
+    }
+    {
+      const inz = (q) => {
+        const x = G.ox + (q % nx + 0.5) * c, z = G.oz + ((q / nx | 0) + 0.5) * c;
+        return x < 1.5 && z > 13.5 && z < 18.5;
+      }, hi = (q) => valid[q] && wh[q] > 0.45 && inz(q), vis = new Uint8Array(n);
+      for (let q0 = 0; q0 < n; q0++) {
+        if (vis[q0] || !hi(q0)) continue;
+        const st = [q0], cs = [];
+        vis[q0] = 1;
+        let mx = 0;
+        while (st.length) {
+          const q = st.pop();
+          cs.push(q);
+          mx = Math.max(mx, wh[q]);
+          const i = q % nx, j = q / nx | 0;
+          for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+            const i2 = i + a, j2 = j + b;
+            if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= nz) continue;
+            const w = j2 * nx + i2;
+            if (vis[w] || !hi(w)) continue;
+            vis[w] = 1;
+            st.push(w);
+          }
+        }
+        if (cs.length <= 60 && mx < 2.5) for (const q of cs) {
+          valid[q] = 0;
+          wh[q] = 0;
+        }
+      }
+    }
+    {
+      let sm = 0, cn = 0;
+      for (let q = 0; q < n; q++) {
+        if (!valid[q] || wh[q] > 0.45) continue;
+        const x = G.ox + (q % nx + 0.5) * c, z = G.oz + ((q / nx | 0) + 0.5) * c;
+        if (x > -3.4 && x < -0.4 && z > 12 && z < 15) {
+          sm += wh[q];
+          cn++;
+        }
+      }
+      if (cn >= 4) {
+        const av = sm / cn;
+        for (let q = 0; q < n; q++) {
+          if (valid[q]) continue;
+          const x = G.ox + (q % nx + 0.5) * c, z = G.oz + ((q / nx | 0) + 0.5) * c;
+          if (x > -2.9 && x < -0.9 && z > 12.5 && z < 14.5) {
+            valid[q] = 1;
+            wh[q] = av;
+          }
+        }
       }
     }
     let Hn = boxBlur(wh, 3), Hd = boxBlur(valid, 3);

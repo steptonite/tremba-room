@@ -464,6 +464,7 @@ async function initVikno20(ctx) {
   const matA = new THREE.MeshBasicMaterial({ color: 16777215, side: THREE.DoubleSide, toneMapped: false });
   const sceneP = (async () => {
     try {
+      if (!window.__viknoGlb) return false;
       const hr = await fetch("./ny/vikno_scene.glb", { method: "HEAD", cache: "no-store" });
       if (!hr.ok) return false;
       const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
