@@ -39,7 +39,7 @@ const PGQ = (() => {
   const nav = navigator;
   return matchMedia("(pointer:coarse)").matches || Math.min(screen.width, screen.height) < 700 || (nav.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory || 8) <= 4 ? "mid" : null;
 })();
-const QRANK = { low: 0, mid: 1, high: 2 }, QUAL0 = GPU.sw && GPU.mode !== "high" ? "low" : ["low", "mid", "high"].includes(qs.get("q")) ? qs.get("q") : AUTOQ ? "low" : !OBS && TQ === "low" ? "low" : !OBS && TQ === "high" ? "high" : GPUAUTO ? GPU.q : OBS && GPU.tier === "high" ? "high" : "mid";
+const QRANK = { low: 0, mid: 1, high: 2 }, QUAL0 = GPU.sw && GPU.mode !== "high" ? "low" : ["low", "mid", "high"].includes(qs.get("q")) ? qs.get("q") : AUTOQ ? "low" : !OBS && TQ === "low" ? "low" : !OBS && TQ === "high" ? "high" : "high";
 const QUAL = PGQ && QRANK[PGQ] < QRANK[QUAL0] ? PGQ : QUAL0;
 const AQD = { cap: AUTOQ ? 1 : 9, f: 1, off: false };
 const ROOM_0 = SPLQ && SPLQ[0] || qs.get("stina") === "1" && `room_at1ecv11_${QUAL}.splat` || /^room(_at1|_hq3pw|_hq3pdc|_hq3w7|_hq1|_hq3dw|_hq3dx|_hq3ex|_hq3fp|_hq3f|_hq3p|_hq3gp|_hq3g)?(_low|_mid|_high)?(_v4)?\.splat$/.test(qs.get("room") || "") && qs.get("room") || (AUTOQ ? "room_at1ecv9_low.splat" : OBS || qs.has("q") || GPUAUTO || TQ !== "auto" ? `room_at1ecv9_${QUAL}.splat` : PGQ ? `room_at1ecv9_${QUAL}.splat` : "room_at1ecv9_high.splat");
@@ -164,7 +164,7 @@ function extractGobo(bytes) {
 }
 function ldSplat(got, total) {
   const mb = (n) => (n / 1048576).toFixed(n >= 10485760 ? 0 : 1).replace(".", ",");
-  if (total) {
+  if (total && got <= total) {
     setPct(got / total * 85, "Завантажуємо кімнату · " + mb(got) + " з " + mb(total) + " МБ");
   } else {
     LD.t = performance.now();
@@ -195,7 +195,8 @@ function fail(msg) {
 async function fetchProgress(url, onp) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(url + " " + r.status);
-  const total = +r.headers.get("content-length") || 0;
+  const _enc = (r.headers.get("content-encoding") || "").toLowerCase();
+  const total = _enc && _enc !== "identity" ? 0 : +r.headers.get("content-length") || 0;
   const rd = r.body.getReader();
   const chunks = [];
   let got = 0;

@@ -133,7 +133,7 @@ const TABS = [
     { t: "flag", l: "Вогонь", n: "fire", on: "1" },
     /* prybyr2: прибрано пункти, що не працюють під Atlas: туман, піаніно, пил, промінь, 3D-двері, монітори, кнопки дверей (?fog=1 ?piano=1 ?cine ?door3d=1 ?mon=1 лишаються для розробника) */
     { t: "flag", l: "3D-вікно", n: "v3d", on: "1", off: "0" },
-    { t: "btns", ok: () => !!window.__vikno, l: "Вікно", b: [["трамвай", () => window.__vikno && window.__vikno.tram()]], c: "" }
+    { t: "btns", ok: () => !!window.__vikno && new URLSearchParams(location.search).get("tram") === "1", l: "Вікно", b: [["трамвай", () => window.__vikno && window.__vikno.tram()]], c: "" }
   ]],
   ["dog", "Нейтан", I.dog, () => [
     { t: "btns", l: "Команди", b: [["покликати", () => say("!нейтан")], ["на диван", () => say("!нейтан диван")], ["у крісло", () => say("!нейтан крісло")], ["стрибнути", () => say("!нейтан стрибай")], ["прогнати", () => say("!геть нейтан")]], c: "!нейтан" },
@@ -489,7 +489,7 @@ function init() {
 #spW .spt button{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;color:rgba(240,228,207,.55);position:relative}#spW .spt svg{width:22px;height:22px}#spW .spt button.on{background:rgba(240,228,207,.12);color:#fff}#spW .spt button:hover{color:#fff}
 #spW .spt button:hover::after{content:attr(data-n);position:absolute;left:52px;top:50%;transform:translateY(-50%);white-space:nowrap;background:rgba(20,14,10,.92);padding:4px 8px;border-radius:8px;font-size:12px;z-index:3;pointer-events:none}
 #spW .sph{flex:1;display:flex;flex-direction:column;min-width:0}#spW .spx{position:absolute;right:10px;top:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:rgba(240,228,207,.6)}#spW .spx svg{width:18px;height:18px}#spW .spx:hover{color:#fff;background:rgba(240,228,207,.1)}
-#spW h3{margin:0;padding:16px 18px 8px;font:700 15px system-ui;letter-spacing:.02em}#spW .spy{flex:1;overflow-y:auto;padding:4px 14px 16px}
+#spW h3{margin:0;padding:16px 18px 8px;font:700 15px system-ui;letter-spacing:.02em}#spW .spy{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:4px 14px 16px}
 .spr{display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:10px 4px;border-bottom:1px solid rgba(240,228,207,.06);flex-wrap:wrap}.spr.info{display:block;color:rgba(240,228,207,.7);font-size:12.5px}
 .spl{display:flex;flex-direction:column;flex:0 0 112px;min-width:0;font-weight:600;font-size:13px}.spl small{color:rgba(240,228,207,.38);font-size:10.5px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.spl em{font-style:normal;color:rgba(240,228,207,.35);font-size:11px}
 .spc{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start;align-items:center;flex:1 1 220px;min-width:0}
@@ -698,6 +698,13 @@ function initTestpanel() {
   if (document.body) init();
   else addEventListener("DOMContentLoaded", init);
 }
+setInterval(() => {
+  const w = document.getElementById("spW");
+  if (w && !w._tm) {
+    w._tm = 1;
+    for (const ev of ["touchstart", "touchmove", "wheel"]) w.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+  }
+}, 1e3);
 export {
   initTestpanel
 };
