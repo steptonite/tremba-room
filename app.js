@@ -29,7 +29,7 @@ const TQ = (() => {
 })();
 const AUTOQ = !SPLQ && !qs.has("q") && !qs.has("room") && !OBS && qs.get("autoq") === "1" && TQ === "auto" && !["pose", "cam", "test", "dir", "gift", "sim"].some((k) => qs.has(k));
 const PGQ = (() => {
-  if (qs.has("q") || qs.get("perfgov") === "0" || OBS || SPLQ || qs.has("room") || qs.get("efir") === "1") return null;
+  if (qs.has("q") || TQ !== "auto" || qs.get("perfgov") === "0" || OBS || SPLQ || qs.has("room") || qs.get("efir") === "1") return null;
   try {
     const v = localStorage.getItem("perfgov_q");
     if (v === "low") localStorage.removeItem("perfgov_q");
@@ -39,7 +39,7 @@ const PGQ = (() => {
   const nav = navigator;
   return matchMedia("(pointer:coarse)").matches || Math.min(screen.width, screen.height) < 700 || (nav.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory || 8) <= 4 ? "mid" : null;
 })();
-const QRANK = { low: 0, mid: 1, high: 2 }, QUAL0 = GPU.sw && GPU.mode !== "high" ? "low" : ["low", "mid", "high"].includes(qs.get("q")) ? qs.get("q") : AUTOQ ? "low" : !OBS && TQ === "low" ? "low" : !OBS && TQ === "high" ? "high" : GPUAUTO ? GPU.q : "mid";
+const QRANK = { low: 0, mid: 1, high: 2 }, QUAL0 = GPU.sw && GPU.mode !== "high" ? "low" : ["low", "mid", "high"].includes(qs.get("q")) ? qs.get("q") : AUTOQ ? "low" : !OBS && TQ === "low" ? "low" : !OBS && TQ === "high" ? "high" : GPUAUTO ? GPU.q : OBS && GPU.tier === "high" ? "high" : "mid";
 const QUAL = PGQ && QRANK[PGQ] < QRANK[QUAL0] ? PGQ : QUAL0;
 const AQD = { cap: AUTOQ ? 1 : 9, f: 1, off: false };
 const ROOM_0 = SPLQ && SPLQ[0] || qs.get("stina") === "1" && `room_at1ecv11_${QUAL}.splat` || /^room(_at1|_hq3pw|_hq3pdc|_hq3w7|_hq1|_hq3dw|_hq3dx|_hq3ex|_hq3fp|_hq3f|_hq3p|_hq3gp|_hq3g)?(_low|_mid|_high)?(_v4)?\.splat$/.test(qs.get("room") || "") && qs.get("room") || (AUTOQ ? "room_at1ecv9_low.splat" : OBS || qs.has("q") || GPUAUTO || TQ !== "auto" ? `room_at1ecv9_${QUAL}.splat` : PGQ ? `room_at1ecv9_${QUAL}.splat` : "room_at1ecv9_high.splat");
