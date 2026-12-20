@@ -4,7 +4,7 @@ function initChatNy(ctx) {
   if (window.__chatNy) return;
   const qs = ctx.qs, T = () => performance.now(), log = [];
   const snow = /* @__PURE__ */ new Map(), ballLast = /* @__PURE__ */ new Map(), ballQ = [], camVotes = /* @__PURE__ */ new Map(), memLast = /* @__PURE__ */ new Map(), memQ = [];
-  let lastBall = 0, lastCam = 0, camTimer = 0, level = 0, memShowing = null, snowTimer = 0;
+  let lastBall = 0, lastCam = 0, camTimer = 0, level = 0, memShowing = null, snowTimer = 0, fixed = null;
   const rec = (cmd, nick, ok, note) => {
     log.push({ t: Math.round(T()), cmd, nick, ok, note });
     if (log.length > 200) log.shift();
@@ -41,6 +41,7 @@ function initChatNy(ctx) {
   const snowLevel = () => {
     const t = T();
     for (const [k, v] of snow) if (t - v > 9e4) snow.delete(k);
+    if (fixed !== null) return fixed;
     const n = snow.size;
     return n >= 15 ? 3 : n >= 5 ? 2 : n >= 1 ? 1 : 0;
   };
@@ -96,7 +97,24 @@ function initChatNy(ctx) {
       return;
     }
     lastCam = t;
+    camPlay(best);
+  };
+  const camPlay = (best) => {
     try {
+      if (/^m[1-6]$/.test(best)) {
+        const M = window.__camMode;
+        if (!M) return;
+        const n = +best[1], prev = M.get();
+        M.set(n, { chat: true });
+        clearTimeout(camPlay.back);
+        camPlay.back = setTimeout(() => {
+          try {
+            if (M.get() === n) M.set(prev && prev !== n ? prev : 1);
+          } catch {
+          }
+        }, 45e3);
+        return;
+      }
       window.__polit && window.__polit.play(best);
     } catch {
     }
@@ -110,13 +128,14 @@ function initChatNy(ctx) {
     camVotes.set(nick, name);
     if (!camTimer) camTimer = setTimeout(camGo, 1e4);
   };
-  const CAMS = { диван: "dyvan", стіл: "stil", стол: "stil", стелаж: "stelazh", двері: "dveri", екран: "ekran", кімната: "kimnata", комната: "kimnata" };
+  const CAMS = { диван: "dyvan", стіл: "stil", стол: "stil", стелаж: "stelazh", двері: "dveri", екран: "ekran", кімната: "kimnata", комната: "kimnata", нейтан: "m3", пес: "m3", очима: "m4", "очима нейтана": "m4" };
+  const REZH = { "1": 1, вільно: 1, "2": 2, обліт: 2, "3": 3, нейтан: 3, "4": 4, очима: 4, "5": 5, плавний: 5, плавно: 5, "6": 6, загальний: 6 };
   const handle = (login, text, tags, isMod) => {
     const nick = String(login || "?"), msg = norm(text);
     if (msg[0] !== "!") return;
     const [cmd0, ...rest] = msg.split(" "), arg = rest.join(" "), cmd = cmd0.replace(/ʼ/g, "'");
     const N = window.__ny, Y = window.__neytan;
-    if ((cmd === "!сніг" || cmd === "!снег") && /^(назавжди|навсегда|forever)$/.test(arg)) return;
+    if ((cmd === "!сніг" || cmd === "!снег") && /^(назавжди|навсегда|forever|[0-3]|рівень [0-3]|уровень [0-3]|авто|auto)$/.test(arg)) return;
     if (cmd === "!нейтан" && /^(диван|крісло|кресло|стрибай|прыгай)$/.test(arg)) return;
     if (cmd === "!сніг" || cmd === "!снег") {
       if (arg === "стоп" || arg === "stop") {
@@ -125,6 +144,7 @@ function initChatNy(ctx) {
           return;
         }
         snow.clear();
+        fixed = null;
         snowApply();
         rec(cmd + " стоп", nick, true, "рівень 0");
         return;
@@ -147,6 +167,10 @@ function initChatNy(ctx) {
       }
       if (ballLast.size > 400) {
         for (const [kk, vv] of ballLast) if (t - vv > 2e4) ballLast.delete(kk);
+      }
+      if (ballQ.length >= 12) {
+        rec(cmd, nick, false, "черга сніжок повна (12)");
+        return;
       }
       ballLast.set(k, t);
       ballQ.push({ nick, color: colorOf(tags, nick) });
@@ -173,6 +197,22 @@ function initChatNy(ctx) {
       }
       return;
     }
+    if (cmd === "!режим") {
+      if (!isMod) {
+        rec(cmd, nick, false, "лише модератор");
+        return;
+      }
+      const n = REZH[arg];
+      const M = window.__camMode;
+      if (!n || !M) {
+        rec(cmd, nick, false, "невідомий режим: " + arg);
+        return;
+      }
+      clearTimeout(camPlay.back);
+      M.set(n, { chat: true });
+      rec(cmd + " " + arg, nick, true, "режим " + n);
+      return;
+    }
     if (cmd === "!камера" || cmd === "!обліт" || cmd === "!облет") {
       if (!window.__polit) {
         rec(cmd, nick, false, "__polit нема");
@@ -183,16 +223,20 @@ function initChatNy(ctx) {
         rec(cmd, nick, false, "невідома камера: " + arg);
         return;
       }
-      if (tags && tags._test) {
-        try {
-          window.__polit.play(name);
-        } catch {
-        }
-        rec(cmd + (arg ? " " + arg : ""), nick, true, "тест: одразу " + name);
+      if (!isMod && !(tags && tags._test)) {
+        rec(cmd, nick, false, "лише модератор");
         return;
       }
-      camVote(nick, name);
-      rec(cmd + (arg ? " " + arg : ""), nick, true, "голос " + name);
+      {
+        const nw = T();
+        if (nw - (camPlay.lastMod || -1e9) < 2e3) {
+          rec(cmd, nick, false, "дубль <2 с");
+          return;
+        }
+        camPlay.lastMod = nw;
+      }
+      camPlay(name);
+      rec(cmd + (arg ? " " + arg : ""), nick, true, "модер: одразу " + name);
       return;
     }
     if (cmd === "!стоп") {
@@ -209,6 +253,10 @@ function initChatNy(ctx) {
       return;
     }
     if (cmd === "!пам'ятаю" || cmd === "!памятаю" || cmd === "!пам’ятаю") {
+      if (qs.get("mem") !== "1") {
+        rec(cmd, nick, false, "вимкнено (20.12), лише ?mem=1");
+        return;
+      }
       const tx = String(text).replace(/^\s*\S+\s*/, "").replace(/\s+/g, " ").trim(), k = nick.toLowerCase(), t = T();
       if (!tx) {
         rec(cmd, nick, false, "порожньо");
@@ -256,7 +304,12 @@ function initChatNy(ctx) {
     } catch {
     }
   }, 12e3);
-  window.__chatNy = { q: () => ({ ball: ballQ.length, mem: memQ.length, cam: camVotes.size, snow: snow.size, ballLast: ballLast.size, memLast: memLast.size }), handle, log: () => log.slice(), say: (n, t, mod) => handle(n, t, {}, !!mod), memo: (n, t) => {
+  window.__chatNy = { fix: (n) => {
+    fixed = n == null ? null : Math.max(0, Math.min(3, Math.round(+n) || 0));
+    snowApply();
+    if (fixed && !snowTimer) snowTimer = setInterval(snowApply, 3e3);
+    return level;
+  }, q: () => ({ ball: ballQ.length, mem: memQ.length, cam: camVotes.size, snow: snow.size, ballLast: ballLast.size, memLast: memLast.size }), handle, log: () => log.slice(), say: (n, t, mod) => handle(n, t, {}, !!mod), memo: (n, t) => {
     memQ.push({ nick: n, text: t });
     memTick();
   } };

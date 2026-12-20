@@ -156,6 +156,7 @@ const TABS = [
     { t: "efir", l: "Мані трейн", k: "5" }
   ]],
   ["chat", "Чат", I.chat, () => [
+    { t: "seg", l: "Команди з чату", o: [["Усі", "all"], ["Лише модери", "mods"], ["Вимкнено", "off"]], get: () => window.__cmdMode && window.__cmdMode.get(), set: (v) => window.__cmdMode && window.__cmdMode.set(v), c: "!команди усі | модери | вимк" },
     { t: "tog", ok: efirOn, l: "Наш чат в ефірі", get: () => !!ecfg().show, set: () => esave("show", ecfg().show ? 0 : 1), c: "вимкни, якщо лишаєте свій Twitch-чат" },
     { t: "seg", ok: efirOn, l: "Ширина", o: [["Вузький", 0], ["Середній", 1], ["Широкий", 2]], get: () => ecfg().w, set: (v) => esave("w", v), c: "" },
     { t: "seg", ok: efirOn, l: "Висота", o: [["6 рядків", 6], ["10", 10], ["14", 14], ["20", 20]], get: () => ecfg().h, set: (v) => esave("h", v), c: "" },

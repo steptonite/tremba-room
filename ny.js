@@ -1739,7 +1739,12 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
       L.m.material.uniforms.uA.value = a;
       if (L.t > 3.2) {
         scene.remove(L.m);
-        L.m.material.map?.dispose?.();
+        try {
+          const mm = L.m.material;
+          if (mm.uniforms && mm.uniforms.map && mm.uniforms.map.value) mm.uniforms.map.value.dispose();
+          mm.dispose();
+        } catch (_) {
+        }
         S.labels.splice(l, 1);
       }
     }

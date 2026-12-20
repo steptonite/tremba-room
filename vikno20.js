@@ -947,7 +947,7 @@ async function initVikno20(ctx) {
           const tx = String(text || "").trim().toLowerCase();
           if (/^!салют/.test(tx)) {
             if (FW) fire(!!isMod);
-          } else if (/^!трамвай/.test(tx)) tram();
+          } else if (/^!трамвай/.test(tx) && /[?&]tram=1/.test(location.search)) tram();
         } catch (e) {
         }
       });

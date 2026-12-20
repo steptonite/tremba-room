@@ -16,7 +16,8 @@ async function initNy(ctx) {
     uCam: { value: new THREE.Vector3() },
     uT: { value: 0 },
     uScale: { value: 500 },
-    uLight: { value: 1 }
+    uLight: { value: 1 },
+    uRec: { value: new THREE.Color(1, 1, 1) }
   };
   const OCC = `
 uniform sampler2D tH; uniform vec2 uO; uniform float uC; uniform vec2 uN; uniform vec3 uCam;
@@ -512,9 +513,9 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
         float edge = 1.0 - smoothstep(0.38, 0.5, max(abs(rel.x), abs(rel.y)) / ${FBOX.toFixed(1)}); float ey = smoothstep(0.0, 0.6, y - uFloor) * smoothstep(0.0, 0.6, uCeil - y);
         vA = smoothstep(0.15, 0.9, d) * edge * ey; vS = min(1.0, px / 1.6); gl_PointSize = clamp(px, 1.0, 48.0); gl_Position = projectionMatrix * mv;
         if (hide || px < 0.3) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
-    fragmentShader: `uniform float uLight; varying float vA; varying float vS;
+    fragmentShader: `uniform float uLight; uniform vec3 uRec; varying float vA; varying float vS;
       void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; float r = dot(q, q); float a = smoothstep(1.0, 0.15, r) * vA * vS; if (a < 0.01) discard;
-        gl_FragColor = vec4(vec3(0.80, 0.88, 1.0) * 0.9 * uLight, a * 0.72); }`
+        gl_FragColor = vec4(vec3(0.80, 0.88, 1.0) * 0.9 * uLight * uRec, a * 0.72); }`
   });
   const fxMat = new THREE.ShaderMaterial({
     uniforms: U,
@@ -524,8 +525,8 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     vertexShader: `attribute float aSize; attribute float aA; varying float vA; varying float vS; uniform float uScale;
       void main(){ vec4 mv = viewMatrix * vec4(position, 1.0); float d = -mv.z; float px = aSize * uScale / max(d, 0.05); vA = aA * smoothstep(0.15, 0.9, d); vS = min(1.0, px / 1.6);
         gl_PointSize = clamp(px, 1.0, 48.0); gl_Position = projectionMatrix * mv; if (px < 0.3 || aA <= 0.0 || position.x < -3.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
-    fragmentShader: `uniform float uLight; varying float vA; varying float vS;
-      void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; float a = smoothstep(1.0, 0.15, dot(q, q)) * vA * vS; if (a < 0.01) discard; gl_FragColor = vec4(vec3(0.80, 0.88, 1.0) * 0.9 * uLight, a * 0.72); }`
+    fragmentShader: `uniform float uLight; uniform vec3 uRec; varying float vA; varying float vS;
+      void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; float a = smoothstep(1.0, 0.15, dot(q, q)) * vA * vS; if (a < 0.01) discard; gl_FragColor = vec4(vec3(0.80, 0.88, 1.0) * 0.9 * uLight * uRec, a * 0.72); }`
   });
   let FX = null, xv = null, xl = null, xl0 = null, xHead = 0;
   function ensureFX() {
@@ -769,6 +770,7 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
         });
       }
       if (RECU.sp) RECU.value.copy(RECU.sp.recolor);
+      U.uRec.value.copy(RECU.value);
     } catch (e) {
     }
   }
@@ -881,7 +883,7 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     vec2 kus(vec2 p){ vec2 q = p - vec2(-4.62, 10.95); return vec2(dot(q, vec2(0.169, 0.9856)), dot(q, vec2(-0.9856, 0.169))); } /* snih45: площина прорізу за кадрами 19.12: завіса (-4.62,10.95) -> одвірок (-3.72,16.2); u уздовж, s углиб коридору */
     float kin(vec2 p, vec4 kb, vec4 kw){ vec2 u = kus(p); float ds = min(min(u.x - 0.3 * min(u.y, 0.0), 5.33 - u.x), -0.5 - p.x); float ac = dot(p - kb.xy, kw.xy), dr = min(min(ac, kw.w - ac), kw.z - dot(p - kb.xy, kb.zw)); return u.y < 0.12 ? ds : dr; }
     float ktop(vec2 p, vec4 kb, vec4 kw){ float eF = mix(clamp(fe(p), -0.06, 0.08), uKY - uFY, (1.0 - smoothstep(-6.4, -4.4, p.x))); /* snih45 (19.12): висота = шар кімнати, без «язика» й сходинки */
-      float th = mix(0.74, 0.80, 1.0 - smoothstep(-9.0, -3.5, p.x)) * (1.0 + (kvn(p * 0.55) - 0.5) * 0.22 + (kvn(p * 1.7) - 0.5) * 0.07) * uGr; th -= 1.0 * smoothstep(-2.0, -0.5, p.x) * uGr; return uFY + eF + max(th, 0.0); }`;
+      float th = mix(0.74, 0.80, 1.0 - smoothstep(-9.0, -3.5, p.x)) * (1.0 + (kvn(p * 0.55) - 0.5) * 0.22 + (kvn(p * 1.7) - 0.5) * 0.07) * uGr; th -= 1.0 * smoothstep(-2.0, -0.5, p.x) * uGr; th *= smoothstep(0.0, 1.2, kus(p).y); /* snih47: шар коридору плавно з нуля від площини порога, без «обрізаної плити» */ return uFY + eF + max(th, 0.0); }`;
   function korInit() {
     if (BL.kor) return;
     const A = KOR.A, B = KOR.B, C = KOR.C, L = Math.hypot(C[0] - B[0], C[1] - B[1]), W = Math.hypot(A[0] - B[0], A[1] - B[1]), d = [(C[0] - B[0]) / L, (C[1] - B[1]) / L], w = [(A[0] - B[0]) / W, (A[1] - B[1]) / W];
@@ -1010,7 +1012,7 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     const fg = new THREE.BufferGeometry();
     fg.setAttribute("position", new THREE.BufferAttribute(fp, 3));
     fg.setAttribute("aR", new THREE.BufferAttribute(ar, 3));
-    const FU = { uLight: mu.uLight, uTm: { value: 0 }, uScale: { value: 700 }, uKB: { value: kb }, uKW: { value: kw }, uNt: { value: 1 }, uKY: { value: KOR.KY } };
+    const FU = { uRec: U.uRec, uLight: mu.uLight, uTm: { value: 0 }, uScale: { value: 700 }, uKB: { value: kb }, uKW: { value: kw }, uNt: { value: 1 }, uKY: { value: KOR.KY } };
     const fm = new THREE.ShaderMaterial({
       uniforms: FU,
       transparent: true,
@@ -1020,7 +1022,7 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
         void main(){ float fall = fract(aR.z + uTm * (0.12 + 0.06 * aR.x)); float y = mix(3.2, uKY + 0.5, fall); vec2 p = uKB.xy + uKB.zw * (aR.x * uKW.z) + uKW.xy * (aR.y * uKW.w); p += vec2(sin(uTm * 0.7 + aR.z * 40.0), cos(uTm * 0.6 + aR.y * 30.0)) * 0.25;
           vec4 mv = viewMatrix * vec4(p.x, y, p.y, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(0.11 * uScale / max(-mv.z, 0.3), 1.5, 9.0);
           float dm = max((-3.0 - p.x) / ${WPM.toFixed(3)}, 0.0); float dk = exp(-1.6 * dm) * (1.0 - smoothstep(1.2, 2.0, dm)) * uNt; vDp = 1.0 - smoothstep(-13.0, -4.2, p.x); vA = mix(1.0, dk, (1.0 - smoothstep(-6.5, -4.2, p.x))) * smoothstep(0.0, 0.08, fall) * (1.0 - smoothstep(0.92, 1.0, fall)); if (!kDoor(vec3(p.x, y, p.y), cameraPosition)) vA = 0.0; }`,
-      fragmentShader: `uniform float uLight; varying float vA, vDp; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float a = (1.0 - smoothstep(0.5, 1.0, r)) * 0.85 * vA; if (a < 0.02) discard; gl_FragColor = vec4(vec3(0.80, 0.88, 1.0) * 0.9 * uLight * vA * (1.0 - 0.4 * vDp), a); }`
+      fragmentShader: `uniform float uLight; uniform vec3 uRec; varying float vA, vDp; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float a = (1.0 - smoothstep(0.5, 1.0, r)) * 0.85 * vA; if (a < 0.02) discard; gl_FragColor = vec4(vec3(0.80, 0.88, 1.0) * 0.9 * uLight * uRec * vA * (1.0 - 0.4 * vDp), a); }`
     });
     BL.korF = new THREE.Points(fg, fm);
     BL.korF.frustumCulled = false;
@@ -2685,7 +2687,12 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
       L.m.material.uniforms.uA.value = a;
       if (L.t > 3.2) {
         scene.remove(L.m);
-        L.m.material.map?.dispose?.();
+        try {
+          const mm = L.m.material;
+          if (mm.uniforms && mm.uniforms.map && mm.uniforms.map.value) mm.uniforms.map.value.dispose();
+          mm.dispose();
+        } catch (_) {
+        }
         S.labels.splice(l, 1);
       }
     }
@@ -3085,6 +3092,25 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     },
     warm() {
       ensureSnow();
+      try {
+        if (warm.d) return;
+        warm.d = 1;
+        const c0 = document.createElement("canvas");
+        c0.width = 4;
+        c0.height = 4;
+        const t0 = new THREE.CanvasTexture(c0), lm = new THREE.Mesh(quadGeo, quadMat(t0, 16777215)), bm = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color: 16777215 }));
+        lm.position.set(0, -500, 0);
+        bm.position.set(0, -500, 0);
+        scene.add(lm);
+        scene.add(bm);
+        renderer.compile(scene, camera);
+        scene.remove(lm);
+        scene.remove(bm);
+        t0.dispose();
+        lm.material.dispose();
+        bm.material.dispose();
+      } catch (e) {
+      }
     },
     /* stres: прогрів у простої, щоб перша !сніг не гальмувала кадр */
     spray,

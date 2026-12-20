@@ -276,7 +276,6 @@ function initKamera(ctx) {
   function setMode(n, o = {}) {
     n = +n;
     if (!NAMES[n]) return false;
-    if (OBS && n > 2) return false;
     if (n === mode && !(n === 2 && !(P() && P().state().auto))) {
       toast(NAMES[n]);
       return true;

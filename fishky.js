@@ -822,6 +822,10 @@ async function run({ scene, THREE, camera, renderer, qs }) {
       rec(to ? "!вечір" : "!день", nick, true, "модер");
       return;
     }
+    if (!window.__vechirVote) {
+      rec(to ? "!вечір" : "!день", nick, false, "лише модератор");
+      return;
+    }
     for (const [k, t] of votes) if (now - t.t > 3e4 || t.to !== to) votes.delete(k);
     votes.set(nick.toLowerCase(), { t: now, to });
     if (votes.size >= 3) {
@@ -846,6 +850,10 @@ async function run({ scene, THREE, camera, renderer, qs }) {
           showLabel(i2, nick, new THREE.Color(aCol[i2 * 3], aCol[i2 * 3 + 1], aCol[i2 * 3 + 2]));
           rec("!лампочка", nick, true, "лампа " + i2);
         } else if (low === "!струсни" || low === "!встряхни") {
+          if (!isMod) {
+            rec("!струсни", nick, false, "лише модератор");
+            return;
+          }
           const ok = doShake(isMod);
           rec("!струсни", nick, ok, ok ? "куля" : "кулдаун");
         }
