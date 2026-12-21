@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { snd } from "./sound.js";
-import { GPU, gate as START, initStart, warnSlow } from "./start.js";
+import { GPU, gate as START, initStart, warnSlow } from "./start.js?v=0d";
 import { initHud } from "./hud.js?v=0912b";
 initStart();
 import { SparkRenderer, SplatMesh, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode } from "./vendor/spark.module.min.js";
@@ -15,9 +15,8 @@ if (qs.get("pokaz") === "1") {
   qs.set("nointro", "1");
   if (!qs.has("start")) qs.set("start", "0");
 }
-const DEMO = qs.has("demo");
-if (DEMO && !qs.has("need")) qs.set("need", "5");
-const OBS = qs.get("obs") === "1" || DEMO;
+qs.delete("demo");
+const OBS = qs.get("obs") === "1";
 const GPUAUTO = !qs.has("q") && GPU.mode !== "auto" || GPU.mode === "auto" && !qs.has("q") && !["obs", "pose", "cam", "test", "gifttest", "dir"].some((k) => qs.has(k)) && qs.get("obs") !== "1" && qs.get("gift") !== "1" && qs.get("sim") !== "1" && qs.get("nointro") !== "1";
 const SPLQ = /^[\w.-]{1,80}\.(splat|ply|spz|ksplat)$/i.exec(qs.get("splat") || "");
 const TQ = (() => {
@@ -1673,7 +1672,7 @@ function addMsg(login, text, tags) {
     if (GIFT && GIFT.api.release) GIFT.api.release(9e3);
     OB.neyUntil = performance.now() + 7500;
   }
-  if (!_cb && !window.__chatNy && /^!(нейтан|позвати нейтан|вигнати нейтан|геть нейтан)/i.test(String(text).trim())) (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=cmd1")).then((m) => m.neytanCmd(login, text)).catch(() => {
+  if (!_cb && !window.__chatNy && /^!(нейтан|позвати нейтан|вигнати нейтан|геть нейтан)/i.test(String(text).trim())) (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=cmd1d")).then((m) => m.neytanCmd(login, text)).catch(() => {
   });
   if (/^!(аутро|outro)(\s|$)/i.test(String(text).trim())) return;
   const nw = performance.now();
@@ -4085,7 +4084,7 @@ function tick(now, noloop) {
       import("./kut.js?v=8").then((m) => m.initKut(ctx)).catch((e) => console.warn("kut", e));
       if (qs.get("vikno20") !== "0") import("./vikno20.js?v=72").then((m) => m.initVikno20(ctx)).catch((e) => console.warn("vikno20", e));
       if (qs.get("stina") === "1") import("./stina1.js?v=1").then((m) => m.initStina(ctx)).catch((e) => console.warn("stina", e));
-      import("./polit.js?v=kam4").then((m) => m.initPolit(ctx)).catch((e) => console.warn("polit", e));
+      import("./polit.js?v=kam4d").then((m) => m.initPolit(ctx)).catch((e) => console.warn("polit", e));
       import("./lampa.js?v=2").then((m) => m.initLampa({ THREE, scene, qs, room: ROOM })).catch((e) => console.warn("lampa", e));
       if (qs.get("koridor") !== "0") import("./koridor.js?v=d7").then((m) => m.initKoridor({ THREE, scene, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("koridor", e));
       import("./linza.js?v=1").then((m) => {
@@ -4100,9 +4099,9 @@ function tick(now, noloop) {
       }).catch((e) => console.warn("linza", e));
       import("./kolizia.js?v=1").then((m) => m.initKolizia()).catch((e) => console.warn("kolizia", e));
       import("./chat_ny.js").then((m) => m.initChatNy(ctx)).catch((e) => console.warn("chat_ny", e));
-      import("./testpanel.js?v=fw0").then((m) => m.initTestpanel()).catch((e) => console.warn("testpanel", e));
+      import("./testpanel.js?v=fw0d").then((m) => m.initTestpanel()).catch((e) => console.warn("testpanel", e));
       import("./keruvannia.js?v=1").then((m) => m.initKeruvannia(ctx)).catch((e) => console.warn("keruvannia", e));
-      if (qs.get("efir") === "1") import("./efir.js?v=ef19").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
+      if (qs.get("efir") === "1") import("./efir.js?v=ef19d").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
       import("./vikno.js?v=fw0").then((m) => m.initVikno(ctx)).catch((e) => console.warn("vikno", e));
       import("./fishky.js?v=sv3").then((m) => m.initFishky(ctx)).catch((e) => console.warn("fishky", e));
       import("./svitlo_glow.js?v=3").then((m) => m.initSvitloGlow(ctx)).catch((e) => console.warn("svitlo_glow", e));
@@ -4111,15 +4110,12 @@ function tick(now, noloop) {
       await m.initDron({ scene, THREE, camera, qs, OBS, meta, home: { x: cur.x, y: cur.y, z: cur.z, yaw: cur.yaw, pitch: cur.pitch }, api: dron1Api });
       DRON1 = m;
     }).catch((err) => console.warn("dron", err));
-    if (qs.get("neytan") !== "0") (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=cmd1")).then((m) => m.initNeytan({ scene, THREE, camera, renderer, qs })).catch((err) => console.warn("neytan", err));
+    if (qs.get("neytan") !== "0") (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=cmd1d")).then((m) => m.initNeytan({ scene, THREE, camera, renderer, qs })).catch((err) => console.warn("neytan", err));
     if (GIFTQ) giftEnsure().then((g2) => {
       if (g2) g2.api.start();
     });
     if (qs.get("stres") === "1") window.__onLine = onLine;
-    if (DEMO) {
-      window.__onLine = onLine;
-      import("./demo.js?v=ui1").then((m) => m.initDemo()).catch((err) => console.warn("demo", err));
-    }
+    
     window.__chat = chat;
     {
       const h = $("#hint");

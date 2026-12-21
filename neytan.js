@@ -929,7 +929,7 @@ async function initNeytan(ctx) {
   const rnd = (a, b) => a + Math.random() * (b - a);
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const obstacles = () => {
-    if (!(qs.has("gift") && qs.get("gift") !== "0") && qs.get("sim") !== "1" && !qs.has("gifttest") && !qs.has("demo") && !window.__gift) return [];
+    if (!(qs.has("gift") && qs.get("gift") !== "0") && qs.get("sim") !== "1" && !qs.has("gifttest") && !window.__gift) return [];
     const b = (qs.get("box") || "5,5").split(",").map(Number), x = Number.isFinite(b[0]) ? b[0] : 5, z = Number.isFinite(b[1]) ? b[1] : 5;
     const [u, v] = toUV(x, z);
     return [{ u, v, r: 1.3 * 1.5 + 0.9 }];

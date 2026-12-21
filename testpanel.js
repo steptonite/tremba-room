@@ -93,7 +93,6 @@ const TABS = [
     { t: "btns", l: "Огляд з місця", b: CAMN.map(([n, c]) => [n, () => say(c)]), c: "!камера" },
     { t: "btns", l: "Польоти", b: [["проліт", () => document.getElementById("bD1").click(), () => !!document.getElementById("bD1")], ["розворот", () => document.getElementById("bD2").click(), () => !!document.getElementById("bD2")], ["обліт столу", () => document.getElementById("bD3").click(), () => !!document.getElementById("bD3")], ["великий обліт", () => say("!обліт")], ["назад", () => document.getElementById("bD4").click(), () => !!document.getElementById("bD4")], ["зупинити", () => say("!стоп")]], c: "!дрон !обліт" },
     { t: "flag", l: "Тур-автопілот у простої", n: "tour", on: "1", off: "0" },
-    { t: "flag", l: "Демо-політ", n: "demo", on: "1" },
     { t: "rng", l: "Кут огляду", min: 35, max: 90, step: 1, get: () => Math.round(window.__app.camera.fov), set: (v) => window.__setFov && window.__setFov(+v), c: "" }
   ]],
   ["scene", "Сцена", I.scene, () => [
@@ -166,7 +165,7 @@ const TABS = [
       esave("proj", v);
       say(v ? "!полотно чат" : "!полотно авто");
     }, c: "!полотно чат" },
-    { t: "tog", ok: efirOn, l: "Демо чату", get: () => !!(window.__efirDemo && window.__efirDemo.get && window.__efirDemo.get()), set: () => window.__efirDemo && window.__efirDemo(!window.__efirDemo.get()), c: "?demo=1" }
+    { t: "tog", l: "Тестовий чат (заглушка)", get: () => !!(window.__chatStub && window.__chatStub.on), set: () => import("./chat_zaglushka.js?v=1").then((m) => m.toggle()), c: "вигадані повідомлення для перевірки вигляду; у Twitch нічого не шле" }
   ]],
   ["mod", "Модератор", I.info, () => [
     { t: "btns", l: "Розмір чату", b: [["менше", () => say("!чат-")], ["більше", () => say("!чат+")]], c: "!чат- !чат+" },

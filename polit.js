@@ -441,6 +441,7 @@ function buildRoute(G2, def, from) {
     pose: poseAt
   };
 }
+const IDLEFLY = new URLSearchParams(location.search).get("idle") === "1";
 let G = null, cur = null, autoOn = false, autoIdx = 0, lastTouch = 0, loopName = null, ready = false;
 const nowMs = () => performance.now();
 async function loadGrid() {
@@ -767,7 +768,7 @@ function initPolit(ctx) {
       } else onDone();
     }
     wasCur = !!cur;
-    if (!OBS && !cur && !autoOn && !softOn() && t - lastTouch > 6e4 && t - started > 6e4) {
+    if (IDLEFLY && !OBS && !cur && !autoOn && !softOn() && t - lastTouch > 6e4 && t - started > 6e4) {
       let ph = null;
       try {
         ph = window.__gift && window.__gift.state().phase;

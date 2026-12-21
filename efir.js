@@ -65,7 +65,7 @@ function lighten(c) {
 const PAL = ["#ff6b6b", "#ffa94d", "#ffd43b", "#8ce99a", "#66d9e8", "#74c0fc", "#b197fc", "#f783ac"];
 async function initEfir(ctx) {
   if (window.__efir) return;
-  const { renderer, camera, qs } = ctx, OBS = qs.get("obs") === "1", TEST = qs.get("test") === "1", DEMO = qs.get("demo") === "1", MOVE = false;
+  const { renderer, camera, qs } = ctx, OBS = qs.get("obs") === "1", TEST = qs.get("test") === "1", MOVE = false;
   {
     if (qs.get("moneytrain") === "1") html.classList.add("mt");
     if (qs.get("tytuly") === "1") html.classList.add("ty");
@@ -918,7 +918,7 @@ async function initEfir(ctx) {
   }
   loadBadges();
   loadEmotes();
-  if (!TEST && !DEMO) connect();
+  if (!TEST) connect();
   if (TEST) {
     const MS = [
       ["mari_kot", "Привіт зі Львова! Kappa", "#FF69B4", "subscriber/12,moderator/1"],
@@ -953,71 +953,7 @@ async function initEfir(ctx) {
     for (let k = 0; k < 6; k++) setTimeout(feed, 300 + k * 350);
     setInterval(feed, 2600);
   }
-  {
-    const NICK = ["zirka_nochi", "kavun_ua", "bohdan_dev", "mriya77", "lisova_pisnya", "tykho_tykho", "borsch_fan", "kotyk_pushok", "vitryak_", "chorna_kava", "sonyachna", "olenka_k", "yaryk_91", "halyna_play", "ruzha_ua", "dniprovyi"], COL = ["#FF69B4", "#1E90FF", "#9ACD32", "#FF4500", "#00FF7F", "#DAA520", "#8A2BE2", "#00CED1", "#FFB347"];
-    const TX = ["Привіт усім!", "який класний кабінет", "а де Нейтан?", "Філіпе, привіт, як ти?", "Маріє, ви гарно виглядаєте", "банка вже майже повна, ще трошки", "дякую за стрім", "оце вікно просто бомба", "ха-ха-ха, це смішно", "підтримайте мене завтра на контрольній", "а ананас буде?", "сніг пішов, красота", "яка тут атмосфера", "вау, світло змінилось", "я з Харкова, дивлюсь щовечора", "а можна ще раз так?", "дякуємо за все що ви робите", "класна музика", "невже це справжня кімната?", "ставлю вподобайку", "доброго вечора з Києва", "Нейтан найкращий пес", "ще раз про банку: скільки лишилось?", "слава Україні!", "ця гірлянда така затишна"], CMD = ["!трамвай", "!сніг", "!нейтан", "!струсни"];
-    let demoOn = false, dt1 = 0, dtC = 0, dn = 0;
-    const rnd = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.random() * a.length | 0];
-    const RECENT = [], pickT = () => {
-      let t, k = 0;
-      do {
-        t = pick(TX);
-      } while (RECENT.includes(t) && ++k < 20);
-      RECENT.push(t);
-      if (RECENT.length > Math.min(8, TX.length - 1)) RECENT.shift();
-      return t;
-    };
-    const send = (login, text, mod) => {
-      const tg = { "display-name": login, color: pick(COL), badges: mod ? "moderator/1" : Math.random() < 0.3 ? "subscriber/" + (1 + (Math.random() * 12 | 0)) : "" };
-      if (window.__addMsg) {
-        try {
-          window.__addMsg(login, text, tg);
-        } catch (e) {
-        }
-      } else (window.__chatHooks || []).forEach((h) => {
-        try {
-          h(login, text, tg, !!mod);
-        } catch (e) {
-        }
-      });
-    };
-    const step = () => {
-      if (!demoOn) return;
-      dn++;
-      if (dn % 17 === 0) {
-        try {
-          key("1");
-        } catch (e) {
-        }
-      } else if (dn % 11 === 0) {
-        send(pick(NICK), pick(CMD), true);
-      } else send(pick(NICK), pickT(), false);
-      dt1 = setTimeout(step, rnd(1500, 4e3));
-    };
-    const setDemo = (on) => {
-      if (on === demoOn) return;
-      demoOn = !!on;
-      clearTimeout(dt1);
-      if (demoOn) {
-        for (let k = 0; k < 4; k++) setTimeout(() => send(pick(NICK), pickT(), false), 200 + k * 420);
-        dt1 = setTimeout(step, 2200);
-      }
-      const b = document.getElementById("efDemoB");
-      if (b) b.classList.toggle("on", demoOn);
-    };
-    setDemo.get = () => demoOn;
-    window.__efirDemo = setDemo;
-    addEventListener("efir-demo", (e) => setDemo(e.detail === void 0 ? !demoOn : !!e.detail));
-    if (false) {
-      const b = el("button");
-      b.id = "efDemoB";
-      b.type = "button";
-      b.textContent = "демо чату";
-      b.addEventListener("click", () => setDemo(!demoOn));
-      root.appendChild(b);
-    }
-    if (DEMO) setDemo(true);
-  }
+
   let last = performance.now();
   (function loop(now) {
     const dt = Math.min(0.25, (now - last) / 1e3);
