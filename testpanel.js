@@ -165,6 +165,18 @@ const TABS = [
       esave("proj", v);
       say(v ? "!полотно чат" : "!полотно авто");
     }, c: "!полотно чат" },
+    { t: "tog", ok: () => !!window.__setNyr, l: "Відлік до Нового року", get: () => !!(window.__nyr && window.__nyr.on), set: () => window.__setNyr(!window.__nyr.on), c: "!відлік on | off" },
+    /* k32c */
+    { t: "tog", l: "Гримні на моніторі", get: () => {
+      const p = qs.get("ek_hrymni");
+      return p === "1" || p !== "0" && LS("ek_mon2") === "hrymni";
+    }, set: () => {
+      const p = qs.get("ek_hrymni"), on = p === "1" || p !== "0" && LS("ek_mon2") === "hrymni";
+      LS("ek_mon2", on ? "chat2" : "hrymni");
+      const u = new URL(location.href);
+      u.searchParams.delete("ek_hrymni");
+      location.href = u.href;
+    }, c: "замість чату" },
     { t: "tog", l: "Тестовий чат (заглушка)", get: () => !!(window.__chatStub && window.__chatStub.on), set: () => import("./chat_zaglushka.js?v=1").then((m) => m.toggle()), c: "вигадані повідомлення для перевірки вигляду; у Twitch нічого не шле" }
   ]],
   ["mod", "Модератор", I.info, () => [
@@ -188,7 +200,22 @@ const TABS = [
       LS("sp_snd", LS("sp_snd") === "1" ? "0" : "1");
       reloadWith("snd", LS("sp_snd") === "1" ? "1" : "0");
     }, c: "↻", rl: 1 },
-    { t: "seg", l: "Якість", o: [["Низька", "low"], ["Висока", "hi"]], get: () => qs.get("q") === "low" || qs.get("low") === "1" ? "low" : "hi", set: (v) => reloadWith("q", v === "low" ? "low" : null), c: "↻", rl: 1 },
+    { t: "seg", l: "Якість", o: [["Низька", "low"], ["Авто", "auto"], ["Висока", "high"]], get: () => {
+      if (qs.get("q") === "low" || qs.get("low") === "1") return "low";
+      if (qs.get("q") === "high") return "high";
+      try {
+        return localStorage.getItem("tq") || "auto";
+      } catch {
+        return "auto";
+      }
+    }, set: (v) => {
+      try {
+        localStorage.setItem("tq", v);
+        localStorage.removeItem("hi_try");
+      } catch {
+      }
+      reloadWith("q", null);
+    }, c: "↻", rl: 1 },
     { t: "flag", l: "Лічильник fps", n: "fps", on: "1" },
     { t: "fold", l: "Службове", items: [{ t: "flag", l: "Безпечна зона (затемнення країв)", n: "safe", on: "1" }, { t: "flag", l: "Клавіші команд на екрані", n: "keys", on: "1" }, { t: "flag", l: "Глядачі (viewers)", n: "viewers", on: "1" }, { t: "flag", l: "Автоматична черга (autoq)", n: "autoq", on: "1" }] },
     { t: "btn", l: "Повний екран", v: "Увімк/вимк", f: () => {

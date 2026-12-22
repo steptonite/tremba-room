@@ -574,6 +574,13 @@ async function initEfir(ctx) {
         st.top.amount = st.donors[name];
         renderTop();
       }
+      {
+        const ks = Object.keys(st.donors);
+        if (ks.length > 600) {
+          ks.sort((a, b) => st.donors[b] - st.donors[a]);
+          for (const k of ks.slice(500)) delete st.donors[k];
+        }
+      }
     }
     toast("donate", "₴", (name || "Анонім") + " задонатив ₴" + fmt(sum), st.jar.title);
     trainFeed(sum);

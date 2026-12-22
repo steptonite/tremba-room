@@ -26,6 +26,38 @@ const TQ = (() => {
     return "auto";
   }
 })();
+const TELQ = qs.get("telq") !== "0" && !OBS && matchMedia("(pointer:coarse)").matches;
+const HICRASH = (() => {
+  if (!TELQ || TQ !== "high" || qs.has("q")) return false;
+  try {
+    const k = "hi_try", was = localStorage.getItem(k);
+    if (was) {
+      localStorage.removeItem(k);
+      if (Date.now() - +was < 3e5) return true;
+    }
+    localStorage.setItem(k, String(Date.now()));
+    const ok = () => {
+      try {
+        localStorage.removeItem(k);
+      } catch (_) {
+      }
+    };
+    addEventListener("pagehide", ok);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) ok();
+    });
+    setTimeout(ok, 6e4);
+  } catch (_) {
+  }
+  return false;
+})();
+const HIQ = TELQ && TQ === "high" && !qs.has("q") && !HICRASH;
+if (HICRASH) setTimeout(() => {
+  try {
+    toast("Телефон не потягнув високу якість, поки середня");
+  } catch (_) {
+  }
+}, 6e3);
 const AUTOQ = !SPLQ && !qs.has("q") && !qs.has("room") && !OBS && qs.get("autoq") === "1" && TQ === "auto" && !["pose", "cam", "test", "dir", "gift", "sim"].some((k) => qs.has(k));
 const PGQ = (() => {
   if (qs.has("q") || TQ !== "auto" || qs.get("perfgov") === "0" || OBS || SPLQ || qs.has("room") || qs.get("efir") === "1") return null;
@@ -39,7 +71,7 @@ const PGQ = (() => {
   return matchMedia("(pointer:coarse)").matches || Math.min(screen.width, screen.height) < 700 || (nav.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory || 8) <= 4 ? "mid" : null;
 })();
 const QRANK = { low: 0, mid: 1, high: 2 }, QUAL0 = GPU.sw && GPU.mode !== "high" ? "low" : ["low", "mid", "high"].includes(qs.get("q")) ? qs.get("q") : AUTOQ ? "low" : !OBS && TQ === "low" ? "low" : !OBS && TQ === "high" ? "high" : "high";
-const QUAL = PGQ && QRANK[PGQ] < QRANK[QUAL0] ? PGQ : QUAL0;
+const QUAL = HICRASH && QUAL0 === "high" ? "mid" : PGQ && QRANK[PGQ] < QRANK[QUAL0] ? PGQ : QUAL0;
 const AQD = { cap: AUTOQ ? 1 : 9, f: 1, off: false };
 const ROOM_0 = SPLQ && SPLQ[0] || qs.get("stina") === "1" && `room_at1ecv11_${QUAL}.splat` || /^room(_at1|_hq3pw|_hq3pdc|_hq3w7|_hq1|_hq3dw|_hq3dx|_hq3ex|_hq3fp|_hq3f|_hq3p|_hq3gp|_hq3g)?(_low|_mid|_high)?(_v4)?\.splat$/.test(qs.get("room") || "") && qs.get("room") || (AUTOQ ? "room_at1ecv9_low.splat" : OBS || qs.has("q") || GPUAUTO || TQ !== "auto" ? `room_at1ecv9_${QUAL}.splat` : PGQ ? `room_at1ecv9_${QUAL}.splat` : "room_at1ecv9_high.splat");
 const ROOM = qs.get("clean") !== "0" && /^room_at1ecv9_(low|mid|high)\.splat$/.test(ROOM_0) ? ROOM_0.replace(".splat", qs.get("clean") === "3" ? "_clean3.splat" : qs.get("clean") === "2" ? "_clean2.splat" : qs.get("clean") === "1" ? "_clean1.splat" : qs.get("clean") === "4" ? "_clean4.splat" : qs.get("clean") === "5" ? "_clean5.splat" : qs.get("clean") === "6" ? "_clean6.splat" : qs.get("clean") === "7" ? "_clean7.splat" : "_clean8.splat") : ROOM_0;
@@ -252,7 +284,7 @@ canvas.addEventListener("webglcontextlost", (ev) => {
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(61, 16 / 9, Math.max(0.05, Math.min(1.5, +qs.get("near") || 1.5)), 400);
 camera.rotation.order = "YXZ";
-const spark = new SparkRenderer({ renderer, minSortIntervalMs: OBS ? GPUAUTO ? GPU.sortMs : 0 : Math.max(GPUAUTO ? GPU.sortMs : 0, 80), ...GPUAUTO ? { maxPixelRadius: GPU.maxPx } : {}, ...AT1 ? { maxPixelRadius: Math.min(GPUAUTO ? GPU.maxPx : 512, +qs.get("mpx") || 160) } : {} });
+const spark = new SparkRenderer({ renderer, minSortIntervalMs: OBS ? GPUAUTO ? GPU.sortMs : 0 : Math.max(GPUAUTO ? GPU.sortMs : 0, 80), ...GPUAUTO && !TELQ ? { maxPixelRadius: GPU.maxPx } : {}, ...AT1 ? { maxPixelRadius: Math.min(GPUAUTO && !TELQ ? GPU.maxPx : 512, +qs.get("mpx") || 160) } : {} });
 {
   const _ds = spark.driveSort.bind(spark);
   {
@@ -869,7 +901,7 @@ function fxStep(dt) {
     }
   }
 }
-const MAXDPR = Math.min(coarse ? 1.5 : 2, GPUAUTO ? GPU.dpr : 9);
+const MAXDPR = TELQ ? HIQ ? 2 : TQ === "low" ? 1 : 1.5 : Math.min(coarse ? 1.5 : 2, GPUAUTO ? GPU.dpr : 9);
 function layout() {
   const w = innerWidth, h = innerHeight;
   let bw, bh;
@@ -974,7 +1006,7 @@ $("#bQ").addEventListener("click", () => {
   u.searchParams.delete("q");
   location.href = u.href;
 });
-import("./perfgov.js?v=4").then((m) => setTimeout(() => m.initPerfgov({ qs, OBS, AUTOQ, aq: window.__aq, curQ: QUAL, room: ROOM }), 0)).catch((e) => console.warn("perfgov", e));
+if (!HIQ) import("./perfgov.js?v=5").then((m) => setTimeout(() => m.initPerfgov({ qs, OBS, AUTOQ, aq: window.__aq, curQ: QUAL, room: ROOM }), 0)).catch((e) => console.warn("perfgov", e));
 window.__aq = { dpr(f) {
   AQD.f = f;
   layout();
@@ -1104,6 +1136,44 @@ const CH = /^[a-z0-9_]{3,25}$/i.test(qs.get("ch") || "") ? qs.get("ch").toLowerC
 const TRUSTMOD = /* @__PURE__ */ new Set(["steptonite"]);
 const MODS = /* @__PURE__ */ new Set(["lizlovenni", "lavielay", "kitaychik_", "babooreh", "lightyear_x", "tetrartist", "netremba"]);
 let MAXX = MAXX0, CHATBIG = false;
+const NYR_T = Date.parse(qs.get("nyr_now") || ""), NYR_P = performance.now(), NYR = { off: false, s: null, c: 0 };
+try {
+  NYR.off = qs.get("nyr") === "0" || qs.get("nyr") !== "1" && localStorage.getItem("nyr") === "0";
+} catch (_) {
+}
+const nyrNow = () => Number.isFinite(NYR_T) ? new Date(NYR_T + performance.now() - NYR_P) : /* @__PURE__ */ new Date();
+const plUa = (n, a, b, c) => {
+  const d = n % 10, h = n % 100;
+  return d === 1 && h !== 11 ? a : d >= 2 && d <= 4 && (h < 12 || h > 14) ? b : c;
+};
+function nyrText(d = nyrNow()) {
+  if (NYR.off) return "";
+  const y = d.getFullYear(), mo = d.getMonth(), dn = d.getDate();
+  if (mo === 0 && dn <= 7) return "❄  З Новим роком " + y;
+  if (mo !== 11) return "";
+  const ms = new Date(y + 1, 0, 1) - d;
+  if (dn === 31) {
+    const mi = Math.max(1, Math.ceil(ms / 6e4));
+    if (mi <= 60) return "❄  до Нового року " + mi + " " + plUa(mi, "хвилина", "хвилини", "хвилин");
+    const h = Math.ceil(ms / 36e5);
+    return "❄  до Нового року " + h + " " + plUa(h, "година", "години", "годин");
+  }
+  const dd = Math.ceil(ms / 864e5);
+  return "❄  до Нового року " + dd + " " + plUa(dd, "день", "дні", "днів");
+}
+const chatML = () => MAXLINES + (SCRV === "n" && !CHATBIG && !nyrText() ? Math.max(1, Math.floor(94 / LH)) : 0);
+window.__setNyr = (on) => {
+  NYR.off = !on;
+  try {
+    on ? localStorage.removeItem("nyr") : localStorage.setItem("nyr", "0");
+  } catch (_) {
+  }
+  chat.dirty = true;
+  return !NYR.off;
+};
+window.__nyr = { get on() {
+  return !NYR.off;
+}, text: (iso) => iso ? nyrText(new Date(iso)) : nyrText(), lines: chatML };
 const CW = 1280, CHH = 720, PADX = 120, OFFLINE_MS = 18e5;
 let FS = 34, LH = 47, MAXLINES = 10, CS = 0.74, MAXXK = MAXX0;
 const cv = document.createElement("canvas");
@@ -1245,7 +1315,27 @@ function emBttvFb(id) {
   }).catch(() => {
   });
 }
+const EMLZ = /* @__PURE__ */ new Set(), EMLZ_MAX = 500, EMBN_MAX = 2e3;
+function emCap() {
+  if (EMLZ.size <= EMLZ_MAX && EMBN.size <= EMBN_MAX) return;
+  const vis = /* @__PURE__ */ new Set();
+  for (const m of chat.msgs.slice(-40)) for (const t of m.toks) if (t.e) {
+    vis.add(t.n);
+    vis.add(t.e);
+  }
+  for (const w of EMLZ) {
+    if (EMLZ.size <= EMLZ_MAX * 0.9) break;
+    if (vis.has(w)) continue;
+    EMLZ.delete(w);
+    EMN.delete(w);
+  }
+  for (const k of EMBN.keys()) {
+    if (EMBN.size <= EMBN_MAX) break;
+    if (!vis.has(k)) EMBN.delete(k);
+  }
+}
 const EMK = (c, k) => {
+  EMLZ.delete(c);
   if (typeof c === "string" && /^[\w:-]{2,40}$/.test(c) && /^(7|b|f):[\w-]{1,40}$|^[\w-]{1,60}$/.test(k)) EMN.set(c, k);
   if (k[0] === "b" && k[1] === ":") EMBN.set(k, c);
 };
@@ -1301,7 +1391,11 @@ const EMS = (() => {
 function emLazy(w) {
   if (!/^[a-z0-9]{2,12}[A-Z][A-Za-z0-9]{1,24}$/.test(w) || EMN.has(w)) return;
   if (w in EMS) {
-    if (EMS[w]) EMK(w, "7:" + EMS[w]);
+    if (EMS[w]) {
+      EMK(w, "7:" + EMS[w]);
+      EMLZ.add(w);
+      emCap();
+    }
     return;
   }
   if (EMS_BUSY.has(w) || EMS_BUSY.size > 6) return;
@@ -1319,6 +1413,8 @@ function emLazy(w) {
     }
     if (it) {
       EMK(w, "7:" + it.id);
+      EMLZ.add(w);
+      emCap();
       chat.msgs.forEach((m) => {
         retok(m);
         layout1(m);
@@ -1695,7 +1791,7 @@ function addMsg(login, text, tags) {
     if (GIFT && GIFT.api.release) GIFT.api.release(9e3);
     OB.neyUntil = performance.now() + 7500;
   }
-  if (!_cb && !window.__chatNy && /^!(нейтан|позвати нейтан|вигнати нейтан|геть нейтан)/i.test(String(text).trim())) (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=r11")).then((m) => m.neytanCmd(login, text)).catch(() => {
+  if (!_cb && !window.__chatNy && /^!(нейтан|позвати нейтан|вигнати нейтан|геть нейтан)/i.test(String(text).trim())) (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=r12")).then((m) => m.neytanCmd(login, text)).catch(() => {
   });
   if (/^!(аутро|outro)(\s|$)/i.test(String(text).trim())) return;
   const nw = performance.now();
@@ -1810,7 +1906,9 @@ window.__setCard = (on) => {
   chat.dirty = true;
   if (on) cardLoad();
 };
-window.__cardInfo = () => ({ on: CARDM, live: CARDI.live, show: CARDI.show, sI: CARDI.sI, sD: CARDI.sD, ok: CARDI.ok, name: CARDI.name });
+window.__chatSrc = () => ({ msgs: chat.msgs, open: chat.open, ev: chat.emoteOk + chat.emoteErr });
+window.__chatEmo = (id) => imgs.get(id) || emoteImg(id);
+window.__cardInfo = () => (cardEval(), { on: CARDM, live: CARDI.live, show: CARDI.show, sI: CARDI.sI, sD: CARDI.sD, ok: CARDI.ok, name: CARDI.name, ch: CH, logo: CARDI.ok ? CARDI.logo : null });
 const CARD_FRESH = 18e4;
 function chatActive() {
   const n = performance.now(), r = chat.rec || [], who = /* @__PURE__ */ new Set();
@@ -1967,10 +2065,6 @@ function cardDraw(ck) {
   go.textAlign = "left";
   go.fillText(lab, cx - pw / 2 + 52, py + 42);
   go.globalAlpha = ga0;
-  go.textAlign = "center";
-  go.font = "400 22px Fixel, system-ui, sans-serif";
-  go.fillStyle = "rgba(255,255,255,.4)";
-  go.fillText("чат з'явиться, щойно хтось напише", cx, py + ph + 40);
   go.restore();
 }
 let BG = { m: "", hex: "" };
@@ -2098,11 +2192,11 @@ function drawChatRaw(now) {
     g.restore();
   }
   const extraL = Math.ceil(chat.scroll / LH), rows = [];
-  for (let i = chat.msgs.length - 1; i >= 0 && rows.length < MAXLINES + 2 + extraL; i--) {
+  for (let i = chat.msgs.length - 1; i >= 0 && rows.length < chatML() + 2 + extraL; i--) {
     const m = chat.msgs[i];
     for (let j = m.lines.length - 1; j >= 0; j--) rows.unshift({ m, j, ln: m.lines[j] });
   }
-  const slice = rows.slice(-(MAXLINES + 1 + extraL));
+  const slice = rows.slice(-(chatML() + 1 + extraL));
   const base = SCRV === "n" ? 610 : CHH - 64;
   g.textBaseline = "alphabetic";
   g.shadowColor = "rgba(0,0,0,.85)";
@@ -2110,7 +2204,7 @@ function drawChatRaw(now) {
   g.shadowOffsetY = 2;
   slice.forEach((r, i) => {
     const born = Math.min(1, (now - r.m.born) / 520), y = base - (slice.length - 1 - i) * LH + chat.scroll + Math.pow(1 - born, 2) * 22;
-    const top = (SCRV === "n" ? 610 : CHH - 64) - MAXLINES * LH, a = Math.max(0, Math.min(1, (y - top) / (LH * 3)));
+    const top = (SCRV === "n" ? 610 : CHH - 64) - chatML() * LH, a = Math.max(0, Math.min(1, (y - top) / (LH * 3)));
     if (a <= 0.01 || y > CHH + LH) return;
     g.globalAlpha = Math.pow(a, 1.2) * (r.j === 0 || true ? born : 1);
     if (SCRV === "n" && r.ln.length) {
@@ -2164,9 +2258,8 @@ function drawChatRaw(now) {
   g.shadowColor = "transparent";
   g.shadowBlur = 0;
   g.shadowOffsetY = 0;
-  if (SCRV === "n") {
-    const nw = /* @__PURE__ */ new Date(), ny = new Date(nw.getFullYear() + 1, 0, 1), dd = Math.max(1, Math.ceil((ny - nw) / 864e5)), m10 = dd % 10, m100 = dd % 100, wd = m10 === 1 && m100 !== 11 ? "день" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "дні" : "днів";
-    const tx = "❄  до Нового року " + dd + " " + wd;
+  const tx = SCRV === "n" ? nyrText() : "";
+  if (tx) {
     g.save();
     g.font = "500 24px Fixel, system-ui, sans-serif";
     const pw = g.measureText(tx).width + 40, px = CW - PADX - pw, py = 22;
@@ -2188,7 +2281,7 @@ function drawChatRaw(now) {
 }
 const GLOWL = { sig: ["", "", ""], c: [null, null, null], f: ["blur(16px)", SCRV === "n" ? "blur(3px)" : "blur(5px)", "blur(0.7px)"] };
 function glowL(i) {
-  const sig = (qs.has("noglowcache") ? Math.random() + "|" : "") + chat.total + "|" + (chat.scroll | 0) + "|" + chat.msgs.length + "|" + chat.mode + "|" + (ANIM.vis ? performance.now() | 0 : 0);
+  const sig = (qs.has("noglowcache") ? Math.random() + "|" : "") + chat.total + "|" + (chat.scroll | 0) + "|" + chat.msgs.length + "|" + chat.mode + "|" + nyrText() + "|" + (ANIM.vis ? performance.now() | 0 : 0);
   if (GLOWL.sig[i] !== sig || !GLOWL.c[i]) {
     GLOWL.sig[i] = sig;
     if (!GLOWL.c[i]) {
@@ -2717,6 +2810,14 @@ function chatTick(now) {
     screenTex.needsUpdate = true;
   }
   if (ANIM.vis && now - chat.lastDraw > 60) chat.dirty = true;
+  if (now - NYR.c > 1e3) {
+    NYR.c = now;
+    const s_ = nyrText();
+    if (s_ !== NYR.s) {
+      NYR.s = s_;
+      chat.dirty = true;
+    }
+  }
   if (!chat.dirty || now - chat.lastDraw < 33) return;
   chat.dirty = false;
   chat.lastDraw = now;
@@ -4070,19 +4171,25 @@ function tick(now, noloop) {
         });
       }
     }
-    const metaP = fetch(META).then((r) => {
-      if (!r.ok) return fetch("room.meta.json").then((r2) => {
-        if (!r2.ok) throw new Error(META);
-        return r2.json();
-      });
+    const getJ = (u) => fetch(u).then((r) => {
+      if (!r.ok) throw new Error(u);
       return r.json();
     });
+    const metaP = getJ(META).catch(() => new Promise((z) => setTimeout(z, 700)).then(() => getJ(META))).catch(() => {
+      if (!/room_at1ecv9/.test(ROOM)) throw 0;
+      return getJ("room_at1ecv9_high_clean8.meta.json");
+    }).catch(() => getJ("room.meta.json"));
     const FULL = !SHELL_ON;
     const FURN = `shell/room_${OBS || qs.has("q") ? QUAL : "high"}_furn.splat`;
     const STUB = new Uint8Array(32);
     STUB.set([255, 128, 128, 128], 28);
     let bytes = FULL || qs.has("furn") ? await fetchProgress(FULL ? ROOM : FURN, (f, got, tot) => ldSplat(got, tot)) : STUB;
     meta = await metaP;
+    if (/room_at1ecv9/.test(ROOM) && !(Array.isArray(meta.screen_corners) && meta.screen_corners.length === 4)) {
+      console.warn("meta: кути полотна запасні");
+      meta.screen_corners = [[23.3505, 6.2047, 13.1902], [6.0073, 6.0984, 18.9538], [5.9939, -4.1647, 18.9271], [23.4134, -4.0845, 13.138]];
+      meta.screen_grow = 1.002;
+    }
     setPct(85, "Готуємо кімнату…");
     if (!FULL) {
       try {
@@ -4218,7 +4325,7 @@ function tick(now, noloop) {
       if (qs.get("stina") === "1") import("./stina1.js?v=1").then((m) => m.initStina(ctx)).catch((e) => console.warn("stina", e));
       import("./polit.js?v=kam9d").then((m) => m.initPolit(ctx)).catch((e) => console.warn("polit", e));
       import("./lampa.js?v=3").then((m) => m.initLampa({ THREE, scene, qs, room: ROOM })).catch((e) => console.warn("lampa", e));
-      if (qs.get("ekrany") !== "0") import("./ekrany.js?v=3").then((m) => m.initEkrany({ THREE, scene, camera, renderer, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("ekrany", e));
+      if (qs.get("ekrany") !== "0") import("./ekrany.js?v=6b").then((m) => m.initEkrany({ THREE, scene, camera, renderer, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("ekrany", e));
       if (qs.get("koridor") !== "0") import("./koridor.js?v=d7").then((m) => m.initKoridor({ THREE, scene, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("koridor", e));
       import("./linza.js?v=1").then((m) => {
         const lt = m.initLinza({ scene, THREE, camera, meta: ctx.meta });
@@ -4232,9 +4339,9 @@ function tick(now, noloop) {
       }).catch((e) => console.warn("linza", e));
       import("./kolizia.js?v=1").then((m) => m.initKolizia()).catch((e) => console.warn("kolizia", e));
       import("./chat_ny.js?v=r6").then((m) => m.initChatNy(ctx)).catch((e) => console.warn("chat_ny", e));
-      import("./testpanel.js?v=fw2e").then((m) => m.initTestpanel()).catch((e) => console.warn("testpanel", e));
-      import("./keruvannia.js?v=5").then((m) => m.initKeruvannia(ctx)).catch((e) => console.warn("keruvannia", e));
-      if (qs.get("efir") === "1") import("./efir.js?v=ef21d").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
+      import("./testpanel.js?v=fw2h").then((m) => m.initTestpanel()).catch((e) => console.warn("testpanel", e));
+      import("./keruvannia.js?v=6").then((m) => m.initKeruvannia(ctx)).catch((e) => console.warn("keruvannia", e));
+      if (qs.get("efir") === "1") import("./efir.js?v=ef21e").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
       import("./vikno.js?v=fw2").then((m) => m.initVikno(ctx)).catch((e) => console.warn("vikno", e));
       import("./fishky.js?v=sv4").then((m) => m.initFishky(ctx)).catch((e) => console.warn("fishky", e));
       import("./svitlo_glow.js?v=4").then((m) => m.initSvitloGlow(ctx)).catch((e) => console.warn("svitlo_glow", e));
@@ -4245,7 +4352,7 @@ function tick(now, noloop) {
       await m.initDron({ scene, THREE, camera, qs, OBS, meta, home: { x: cur.x, y: cur.y, z: cur.z, yaw: cur.yaw, pitch: cur.pitch }, api: dron1Api });
       DRON1 = m;
     }).catch((err) => console.warn("dron", err));
-    if (qs.get("neytan") !== "0") (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=r11")).then((m) => m.initNeytan({ scene, THREE, camera, renderer, qs })).catch((err) => console.warn("neytan", err));
+    if (qs.get("neytan") !== "0") (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=r12")).then((m) => m.initNeytan({ scene, THREE, camera, renderer, qs })).catch((err) => console.warn("neytan", err));
     if (GIFTQ) giftEnsure().then((g2) => {
       if (g2) g2.api.start();
     });
@@ -4291,7 +4398,7 @@ function tick(now, noloop) {
       Object.assign(cam, { x, y, z, yaw: yawDeg * Math.PI / 180, pitch: (pitchDeg || 0) * Math.PI / 180 });
       Object.assign(cur, cam);
     } };
-    import("./exitui.js?v=ui1").then((m) => m.initExitUi({ qs, OBS, html })).catch((e) => console.warn("exitui", e));
+    import("./exitui.js?v=ui3").then((m) => m.initExitUi({ qs, OBS, html })).catch((e) => console.warn("exitui", e));
     if (AUTOQ) import("./autoq.js").then((m) => m.initAutoq({ ROOM, qs })).catch((e) => console.warn("autoq", e));
     if (qs.get("fastready") !== "1") {
       const t02 = performance.now(), nap = (t) => new Promise((r) => setTimeout(r, t));

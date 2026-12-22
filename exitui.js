@@ -88,6 +88,25 @@ function initExitUi({ qs, OBS, html }) {
         location.href = u.href;
       });
     }
+    {
+      const p = new URLSearchParams(location.search).get("ek_hrymni");
+      let m = "";
+      try {
+        m = localStorage.getItem("ek_mon2") || "";
+      } catch {
+      }
+      const on = p === "1" || p !== "0" && m === "hrymni";
+      add("Монітор: " + (on ? "гримні" : "другий чат") + " (змінити)", () => {
+        try {
+          localStorage.setItem("ek_mon2", on ? "chat2" : "hrymni");
+        } catch {
+        }
+        const u = new URL(location.href);
+        u.searchParams.delete("ek_hrymni");
+        location.href = u.href;
+      });
+    }
+    if (window.__nyr) add("Плашка Нового року: " + (window.__nyr.on ? "є" : "схована") + " (змінити)", () => window.__setNyr(!window.__nyr.on));
     add("Якість: " + lbl[TQ()] + " (змінити)", () => {
       const n = { auto: "low", low: "high", high: "auto" }[TQ()];
       try {

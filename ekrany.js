@@ -1,4 +1,5 @@
 import { initLive, SLOTS, CHANNEL } from "./ekrany/live.js?v=2";
+import { create as createHrymni } from "./hrymni.js?v=1";
 const PITCH = 11e-4;
 const VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const FS = `
@@ -257,6 +258,36 @@ async function initEkrany(ctx) {
     m.quaternion.set(...s.obb.q);
     group.add(m);
   }
+  let hr = null, hrBorn = performance.now();
+  {
+    const p = qs && qs.get("ek_hrymni");
+    let m = "";
+    try {
+      m = localStorage.getItem("ek_mon2") || "";
+    } catch (e) {
+    }
+    const r = [...out].reverse().find((o) => o.kind === "chat");
+    if (r && (p === "1" || p !== "0" && m === "hrymni")) {
+      hr = createHrymni({ ff: FF });
+      r.kind = "hrymni";
+      r.last = 0;
+    }
+  }
+  const hrFeed = () => {
+    let s = null;
+    try {
+      s = window.__chatSrc && window.__chatSrc();
+    } catch (e) {
+    }
+    const L = s && s.msgs || [];
+    let i = L.length;
+    while (i > 0 && L[i - 1].born > hrBorn) i--;
+    for (; i < L.length; i++) {
+      const q = L[i];
+      hrBorn = q.born;
+      if (q.login) hr.push(q.login, (q.toks || []).map((t) => t.e ? t.n : t.t).join(""), {});
+    }
+  };
   const chat = [];
   let chatDirty = true;
   const addMsg = (nick, text) => {
@@ -299,8 +330,11 @@ async function initEkrany(ctx) {
       window.__c3push = w;
     }
   };
-  hook();
-  const hk = setInterval(hook, 1e3);
+  let hk = 0;
+  if (!qs || qs.get("ek_n624") === "0") {
+    hook();
+    hk = setInterval(hook, 1e3);
+  }
   const wrapText = (g, text, maxW) => {
     const words = text.split(" "), lines = [];
     let cur = "";
@@ -383,11 +417,254 @@ async function initEkrany(ctx) {
     g.fillText("thetremba", W - W * 0.05, H - H * 0.05);
     g.textAlign = "left";
   }
+  const mon = qs && qs.get("ek_n624") === "0" ? null : (() => {
+    let fr = null, pm = null, fontsOk = false;
+    const inView = (r) => {
+      try {
+        if (!fr) {
+          fr = new THREE.Frustum();
+          pm = new THREE.Matrix4();
+        }
+        pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        fr.setFromProjectionMatrix(pm);
+        return fr.intersectsObject(r.mesh);
+      } catch (e) {
+        return true;
+      }
+    };
+    try {
+      Promise.all(["500", "600", "700"].map((w) => document.fonts.load(w + " 30px Fixel"))).then(() => {
+        fontsOk = true;
+      }, () => {
+      });
+    } catch (e) {
+    }
+    const info = () => {
+      try {
+        return window.__cardInfo && window.__cardInfo() || {};
+      } catch (e) {
+        return {};
+      }
+    };
+    const src = () => {
+      try {
+        return window.__chatSrc && window.__chatSrc() || null;
+      } catch (e) {
+        return null;
+      }
+    };
+    const avatar = (g, c, cx, cy, R) => {
+      g.save();
+      g.beginPath();
+      g.arc(cx, cy, R, 0, 7);
+      g.clip();
+      if (c.logo) g.drawImage(c.logo, cx - R, cy - R, R * 2, R * 2);
+      else {
+        const fg = g.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+        fg.addColorStop(0, "#ffd08a");
+        fg.addColorStop(1, "#ff9a2e");
+        g.fillStyle = fg;
+        g.fillRect(cx - R, cy - R, R * 2, R * 2);
+        g.fillStyle = "#2a1604";
+        g.font = `700 ${Math.round(R * 1.2)}px ${FF}`;
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillText(((c.name || c.ch || CHANNEL)[0] || "?").toUpperCase(), cx, cy + R * 0.07);
+      }
+      g.restore();
+    };
+    function card(r, now) {
+      const c = info(), name = c.name || c.ch || CHANNEL, live2 = !!c.live, show = !!c.show;
+      const key = [live2, show, name, !!c.logo, fontsOk].join("|");
+      if (r.key === key && !(show && live2 && now - r.last >= 125)) return;
+      if (r.key !== void 0 && !inView(r)) return;
+      r.key = key;
+      r.last = now;
+      const { g, W, H } = r, cx = W / 2, R = 75, cy = 118;
+      g.fillStyle = "#101114";
+      g.fillRect(0, 0, W, H);
+      const gl = g.createRadialGradient(cx, cy, R * 0.8, cx, cy, R * 3.2);
+      gl.addColorStop(0, live2 ? "rgba(255,80,90,.24)" : "rgba(160,190,255,.17)");
+      gl.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = gl;
+      g.fillRect(0, 0, W, H);
+      avatar(g, c, cx, cy, R);
+      g.lineWidth = 6;
+      g.strokeStyle = live2 ? "rgba(255,90,100,.95)" : "rgba(255,255,255,.4)";
+      g.beginPath();
+      g.arc(cx, cy, R + 8, 0, 7);
+      g.stroke();
+      g.textAlign = "center";
+      g.textBaseline = "alphabetic";
+      g.fillStyle = "#fff";
+      let nf = 58;
+      g.font = `700 ${nf}px ${FF}`;
+      while (nf > 34 && g.measureText(name).width > W - 60) {
+        nf -= 4;
+        g.font = `700 ${nf}px ${FF}`;
+      }
+      g.fillText(name, cx, cy + R + 66);
+      if (show) {
+        const lab = live2 ? "наживо" : "офлайн", pu = live2 ? 0.55 + 0.45 * Math.sin(now / 550) : 1;
+        g.font = `600 34px ${FF}`;
+        const pw = g.measureText(lab).width + 90, ph = 54, py = cy + R + 84;
+        g.fillStyle = live2 ? "rgba(225,35,50,.95)" : "rgba(110,116,130,.75)";
+        g.beginPath();
+        g.roundRect(cx - pw / 2, py, pw, ph, ph / 2);
+        g.fill();
+        g.fillStyle = live2 ? `rgba(255,255,255,${0.4 + 0.6 * pu})` : "rgba(212,217,228,.9)";
+        g.beginPath();
+        g.arc(cx - pw / 2 + 30, py + ph / 2, 10, 0, 7);
+        g.fill();
+        g.fillStyle = "#fff";
+        g.textAlign = "left";
+        g.fillText(lab, cx - pw / 2 + 52, py + 39);
+      }
+      g.textAlign = "left";
+      r.tex.needsUpdate = true;
+    }
+    const cache = /* @__PURE__ */ new WeakMap();
+    function layout(r, m, s) {
+      let per = cache.get(m);
+      if (!per) cache.set(m, per = {});
+      const hit = per[r.idx];
+      if (hit && hit.toks === m.toks && hit.ev === s.ev && hit.f === fontsOk) return hit.lines;
+      const { g } = r, { x0, x1, fs, eh } = r.box, BOLD = `700 ${fs}px ${FF}`, NORM = `500 ${fs}px ${FF}`;
+      const lines = [[]];
+      let x = x0;
+      const nl = () => {
+        lines.push([]);
+        x = x0;
+      };
+      const put = (it, w) => {
+        if (x + w > x1 && x > x0) nl();
+        it.x = x;
+        lines[lines.length - 1].push(it);
+        x += w;
+      };
+      const word = (t, col2, font) => {
+        g.font = font;
+        let w = g.measureText(t).width;
+        if (x + w > x1 && x > x0 && w <= x1 - x0) nl();
+        while (x + w > x1) {
+          let n = t.length - 1;
+          while (n > 0 && x + g.measureText(t.slice(0, n)).width > x1) n--;
+          if (!n) {
+            if (x > x0) {
+              nl();
+              continue;
+            }
+            n = 1;
+          }
+          if (/[\uD800-\uDBFF]/.test(t[n - 1])) n = n > 1 ? n - 1 : 2;
+          put({ s: t.slice(0, n), col: col2, font }, g.measureText(t.slice(0, n)).width);
+          t = t.slice(n);
+          if (!t) return;
+          nl();
+          w = g.measureText(t).width;
+        }
+        put({ s: t, col: col2, font }, w);
+      };
+      if (m.name) {
+        g.font = BOLD;
+        const nw = g.measureText(m.name + ":").width;
+        word(m.name + ":", m.color || "#efeff1", nw > x1 - x0 ? `700 ${Math.floor(fs * (x1 - x0) / nw)}px ${FF}` : BOLD);
+        x += fs * 0.3;
+      }
+      const col = m.act && m.color ? m.color : "#eceef2";
+      for (const t of m.toks || []) {
+        if (t.e) {
+          let o = null;
+          try {
+            o = window.__chatEmo && window.__chatEmo(t.e);
+          } catch (e) {
+          }
+          if (o && o.ok && o.im.naturalHeight) {
+            const w = Math.min(x1 - x0, eh * o.im.naturalWidth / o.im.naturalHeight);
+            put({ im: o.im, w }, w + 2);
+          } else word(String(t.n || ""), col, NORM);
+        } else if (/^\s+$/.test(t.t)) {
+          if (x > x0) {
+            g.font = NORM;
+            x += g.measureText(" ").width;
+          }
+        } else word(String(t.t), col, NORM);
+      }
+      per[r.idx] = { toks: m.toks, ev: s.ev, f: fontsOk, lines };
+      return lines;
+    }
+    const NONE = [];
+    const geom = (r) => {
+      const P = J.screens.find((q) => q.idx === r.idx).plate, frame = Math.ceil(0.012 * r.W / P.w_m), pad = frame + Math.round(r.W * 0.05);
+      const fs = Math.round(r.W * 0.072);
+      return { pad, x0: pad, x1: r.W - pad, fs, lh: Math.round(fs * 1.38), eh: Math.round(fs * 1.3), head: pad + Math.round(r.W * 0.13) };
+    };
+    function chatDraw(r, now) {
+      const s = src(), c = info(), msgs = s && s.msgs || NONE, last2 = msgs[msgs.length - 1];
+      const k = [msgs, msgs.length, last2, last2 && last2.toks, s && s.ev, s && s.open, !!c.logo, c.name, fontsOk];
+      if (r.k && k.every((v, i) => v === r.k[i])) return;
+      if (r.k && (now - r.last < 250 || !inView(r))) return;
+      r.k = k;
+      r.last = now;
+      r.box = r.box || geom(r);
+      const { g, W, H } = r, { pad, fs, lh, eh, head } = r.box, ar = Math.round(W * 0.05);
+      g.fillStyle = "#101114";
+      g.fillRect(0, 0, W, H);
+      g.fillStyle = "#1a1c21";
+      g.fillRect(0, 0, W, head + 8);
+      avatar(g, c, pad + ar, head - ar, ar);
+      g.textAlign = "left";
+      g.textBaseline = "middle";
+      g.fillStyle = "#f2f3f5";
+      g.font = `700 ${Math.round(fs * 1.08)}px ${FF}`;
+      g.fillText(c.name || c.ch || CHANNEL, pad + ar * 2 + 12, head - ar + 1);
+      let y = H - pad - lh / 2;
+      const top = head + 8 + lh * 0.6;
+      let drawn = 0;
+      for (let i = msgs.length - 1; i >= 0 && y >= top; i--) {
+        const m = msgs[i];
+        if (!m || !m.toks || !m.toks.length) continue;
+        const lines = layout(r, m, s);
+        for (let j = lines.length - 1; j >= 0 && y >= top; j--, y -= lh) for (const it of lines[j]) {
+          if (it.im) {
+            if (it.im.naturalHeight) g.drawImage(it.im, it.x, y - eh / 2, it.w, eh);
+          } else {
+            g.font = it.font;
+            g.fillStyle = it.col;
+            g.fillText(it.s, it.x, y);
+          }
+        }
+        drawn++;
+        y -= Math.round(lh * 0.28);
+      }
+      if (!drawn) {
+        g.textAlign = "center";
+        g.fillStyle = "rgba(236,238,242,.5)";
+        g.font = `500 ${fs}px ${FF}`;
+        g.fillText(s && s.open ? "поки тихо" : "чат підключається", W / 2, (head + H) / 2);
+        g.textAlign = "left";
+      }
+      g.textBaseline = "alphabetic";
+      r.tex.needsUpdate = true;
+    }
+    return { card, chatDraw, n: () => {
+      const s = src();
+      return s ? s.msgs.length : 0;
+    } };
+  })();
+  if (mon) {
+    for (const r of out) if (SLOTS[r.idx] === "stream") r.kind = "card";
+  }
+  let lumX = null;
   function dimByLum(r) {
     try {
-      const c = document.createElement("canvas");
-      c.width = c.height = 16;
-      const x = c.getContext("2d");
+      if (!lumX) {
+        const c = document.createElement("canvas");
+        c.width = c.height = 16;
+        lumX = c.getContext("2d", { willReadFrequently: true });
+      }
+      const x = lumX;
+      x.clearRect(0, 0, 16, 16);
       x.drawImage(r.cv, 0, 0, 16, 16);
       const d = x.getImageData(0, 0, 16, 16).data;
       let L = 0;
@@ -399,8 +676,10 @@ async function initEkrany(ctx) {
     }
   }
   const loadYT = (r) => {
+    r.back = () => loadYT(r);
     const im = new Image();
     im.onload = () => {
+      if (r.vidOwn) return;
       const s = Math.max(r.W / im.width, r.H / im.height);
       const w = im.width * s, h = im.height * s;
       r.g.fillStyle = "#fff";
@@ -416,13 +695,18 @@ async function initEkrany(ctx) {
     r.kind = "yt";
     loadYT(r);
   }
-  const slides = out.filter((r) => r.idx === 1 || r.idx === 4);
+  const slides = out.filter((r) => r.idx === 1 || r.idx === 4), slT = [];
+  let slGone = false;
   if (slides.length && !(qs && qs.get("ek_slides") === "0")) fetch("ekrany/yt.json").then((r) => r.ok ? r.json() : []).then((L) => {
+    if (slGone) return;
     L = (L || []).filter((v) => /^[\w-]{11}$/.test(v.id));
     if (!L.length) return;
     const show = (r, n) => {
+      r.back = () => show(r, n);
+      if (r.vidOwn) return;
       const im = new Image();
       im.onload = () => {
+        if (r.vidOwn) return;
         const s = Math.max(r.W / im.width, r.H / im.height), w = im.width * s, h = im.height * s;
         r.g.globalCompositeOperation = "source-over";
         r.g.globalAlpha = 1;
@@ -437,9 +721,9 @@ async function initEkrany(ctx) {
     slides.forEach((r, k) => {
       let n = k * (L.length >> 1);
       show(r, n);
-      setInterval(() => {
+      slT.push(setInterval(() => {
         if (!document.hidden && performance.now() - r.seen < 2e3) show(r, ++n);
-      }, 14e3 + k * 3e3);
+      }, 14e3 + k * 3e3));
     });
   }).catch(() => {
   });
@@ -457,6 +741,7 @@ async function initEkrany(ctx) {
       r.ext = false;
       r.gain = 1;
       r.last = 0;
+      r.key = void 0;
       applyNk(nk);
     }
   };
@@ -480,7 +765,7 @@ async function initEkrany(ctx) {
       const im = new Image();
       im.crossOrigin = "anonymous";
       im.onload = () => {
-        if (pvGone) return;
+        if (pvGone) return URL.revokeObjectURL(im.src);
         for (const r of streams) {
           const s = Math.max(r.W / im.width, r.H / im.height), w = im.width * s, h = im.height * s;
           r.g.globalCompositeOperation = "source-over";
@@ -489,14 +774,296 @@ async function initEkrany(ctx) {
           dimByLum(r);
           r.tex.needsUpdate = true;
         }
+        URL.revokeObjectURL(im.src);
       };
-      im.src = `https://static-cdn.jtvnw.net/previews-ttv/live_user_${CHANNEL}-640x360.jpg?t=${Math.floor(Date.now() / 6e4)}`;
+      im.onerror = () => URL.revokeObjectURL(im.src);
+      fetch(`https://static-cdn.jtvnw.net/previews-ttv/live_user_${CHANNEL}-640x360.jpg?t=${Math.floor(Date.now() / 6e4)}`, { cache: "no-store" }).then((x) => x.ok ? x.blob() : null).then((b) => {
+        if (b && !pvGone) im.src = URL.createObjectURL(b);
+      }).catch(() => {
+      });
     });
   };
-  if (streams.length && !(qs && qs.get("ek_live") === "0")) {
+  if (streams.length && !(qs && qs.get("ek_live") === "0") && (typeof mon === "undefined" || !mon || qs.get("ek_prev") === "1")) {
     preview();
     pvT = setInterval(preview, 6e4);
   }
+  const initVid = () => {
+    const LOCAL = "ekrany/", timersRe = [];
+    const remote = (() => {
+      try {
+        const p = qs?.get("ek_klipy");
+        if (p === "0") return null;
+        if (p) {
+          const u = new URL(p, location.href);
+          return u.origin === new URL(location.href).origin ? u.href : null;
+        }
+        return location.host === "steptonite.github.io" ? "https://steptonite.github.io/tremba-klipy/vid.json" : null;
+      } catch (e) {
+        return null;
+      }
+    })();
+    const getList = (url, base, mayBeEmpty) => fetch(url, { cache: "no-cache" }).then((x) => {
+      if (!x.ok) throw new Error("http");
+      return x.json();
+    }).then((L) => {
+      if (!Array.isArray(L)) throw new Error("list");
+      const M = [];
+      for (const e of L) {
+        const files = e && Array.isArray(e.files) ? e.files.filter((f) => typeof f === "string" && /^[\w-]{1,40}$/.test(f)) : [];
+        if (files.length && out.some((o) => o.idx === e.slot && o.slot !== "chat")) M.push({ slot: e.slot, files, base });
+      }
+      if (!M.length && !(mayBeEmpty && !L.length)) throw new Error("empty");
+      return M;
+    });
+    let localList = null;
+    const getLocal = () => localList || (localList = getList(LOCAL + "vid.json", LOCAL).catch(() => {
+      localList = null;
+      return [];
+    }));
+    const remoteBase = remote && remote.slice(0, remote.lastIndexOf("/") + 1);
+    const posters = [];
+    const getRemote = () => getList(remote, remoteBase, true).then((N) => {
+      const miss = (e) => !N.some((n) => n.slot === e.slot);
+      return [1, 2, 4].some((s) => miss({ slot: s })) ? getLocal().then((Lc) => N.concat(Lc.filter(miss))) : N;
+    });
+    const coarse = matchMedia("(pointer:coarse)").matches && qs?.get("obs") !== "1", html = document.documentElement;
+    const items = [], err = [], timers = [];
+    let gone = false, poll = 0, watch = 0, fr = null, pm = null;
+    const cover = (r, src, sw, sh) => {
+      const s = Math.max(r.W / sw, r.H / sh), w = sw * s, h = sh * s;
+      r.g.globalCompositeOperation = "source-over";
+      r.g.globalAlpha = 1;
+      r.g.drawImage(src, (r.W - w) / 2, (r.H - h) / 2, w, h);
+      r.tex.needsUpdate = true;
+    };
+    const release = (it) => {
+      const v = it.v;
+      if (!v) return;
+      it.v = null;
+      try {
+        v.pause();
+        v.removeAttribute("src");
+        v.load();
+      } catch (e) {
+      }
+    };
+    const swap = (it) => {
+      const q = it.next;
+      if (!q) return false;
+      it.next = null;
+      it.files = q.files;
+      it.base = q.base;
+      it.n = 0;
+      return true;
+    };
+    const fail = (it, why) => {
+      if (gone || it.dead) return;
+      err.push(it.r.idx + ":" + why);
+      release(it);
+      if (swap(it)) return;
+      if (it.base !== LOCAL) {
+        it.busy = true;
+        getLocal().then((M) => {
+          it.busy = false;
+          if (gone) return;
+          const e = M.find((m) => m.slot === it.r.idx);
+          it.base = LOCAL;
+          if (e) {
+            it.files = e.files;
+            it.n = 0;
+          } else drop(it);
+        });
+        return;
+      }
+      drop(it);
+    };
+    const drop = (it) => {
+      it.dead = true;
+      const r = it.r;
+      if (!r.vidOwn) return;
+      r.vidOwn = false;
+      if (r.back) r.back();
+      else {
+        r.ext = false;
+        r.gain = 1;
+        r.last = 0;
+        applyNk(nk);
+      }
+    };
+    const play = (it) => {
+      const v = it.v;
+      try {
+        const p = v.play();
+        if (p && p.catch) p.catch((e) => {
+          if (it.v !== v || e && e.name === "AbortError") return;
+          fail(it, "play");
+        });
+      } catch (e) {
+        fail(it, "play");
+      }
+    };
+    const load = (it) => {
+      it.v.loop = it.files.length === 1 && !it.next;
+      it.v.src = it.base + "vid/" + it.files[it.n] + ".mp4";
+      it.dimAt = 0;
+      it.time = -1;
+    };
+    const make = (it) => {
+      const v = it.v = document.createElement("video");
+      v.muted = true;
+      v.defaultMuted = true;
+      v.playsInline = true;
+      v.setAttribute("muted", "");
+      v.setAttribute("playsinline", "");
+      v.preload = "metadata";
+      v.addEventListener("error", () => {
+        if (it.v === v) fail(it, "file");
+      });
+      v.addEventListener("ended", () => {
+        if (it.v !== v || v.loop) return;
+        if (!swap(it)) it.n = (it.n + 1) % it.files.length;
+        load(it);
+        play(it);
+      });
+      load(it);
+    };
+    const inView = (r) => {
+      try {
+        if (!fr) {
+          fr = new THREE.Frustum();
+          pm = new THREE.Matrix4();
+        }
+        pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        fr.setFromProjectionMatrix(pm);
+        return fr.intersectsObject(r.mesh);
+      } catch (e) {
+        return true;
+      }
+    };
+    const step = () => {
+      if (gone) return;
+      const now = performance.now();
+      for (const it of items) {
+        if (it.dead || it.busy || !it.go) continue;
+        if (now - it.r.seen < 2e3 && inView(it.r)) it.inAt = now;
+        const want = !document.hidden && now - it.r.seen < 2e3 && now - it.inAt < 2e3;
+        if (want) {
+          if (!it.v) make(it);
+          if (it.v && it.v.paused) play(it);
+        } else if (it.v && !it.v.paused) it.v.pause();
+      }
+    };
+    const draw = (now) => {
+      for (const it of items) {
+        const v = it.v, r = it.r;
+        if (!v || it.dead || v.paused || v.readyState < 2 || now - it.drawn < 32 || v.currentTime === it.time || !v.videoWidth) continue;
+        try {
+          cover(r, v, v.videoWidth, v.videoHeight);
+        } catch (e) {
+          fail(it, "draw");
+          continue;
+        }
+        it.drawn = now;
+        it.time = v.currentTime;
+        r.vidOwn = true;
+        r.ext = true;
+        r.kind = "yt";
+        if (!it.dimAt || now - it.dimAt > 2e3) {
+          it.dimAt = now;
+          dimByLum(r);
+        }
+      }
+    };
+    const poster = (p) => {
+      const im = new Image(), name = p.files[0], base = p.base;
+      p.shown = base + name;
+      im.onload = () => {
+        if (gone || p.shown !== base + name) return;
+        p.r.vidOwn = true;
+        p.r.ext = true;
+        p.r.kind = "yt";
+        cover(p.r, im, im.width, im.height);
+        dimByLum(p.r);
+      };
+      im.onerror = () => {
+        if (gone || base === LOCAL) return;
+        getLocal().then((M) => {
+          const e = M.find((m) => m.slot === p.r.idx);
+          if (gone || !e) return;
+          p.files = e.files;
+          p.base = LOCAL;
+          poster(p);
+        });
+      };
+      im.src = base + "vid/" + name + ".jpg";
+    };
+    let k = 0;
+    const apply = (M) => {
+      for (const e of M) {
+        const r = out.find((o) => o.idx === e.slot && o.slot !== "chat" && o.kind !== "card");
+        if (!r) continue;
+        if (coarse && r.idx !== 2) {
+          let p = posters.find((q) => q.r === r);
+          if (!p) posters.push(p = { r, shown: "" });
+          p.files = e.files;
+          p.base = e.base;
+          if (p.shown !== e.base + e.files[0]) poster(p);
+          continue;
+        }
+        let it = items.find((q) => q.r === r);
+        if (!it) {
+          const x = it = { r, files: e.files, base: e.base, next: null, n: 0, v: null, dead: false, busy: false, go: false, inAt: -1e9, drawn: 0, time: -1, dimAt: 0 };
+          items.push(x);
+          timers.push(setTimeout(() => {
+            x.go = true;
+            step();
+          }, 1500 + 2e3 * k++));
+          continue;
+        }
+        if (it.base === e.base && it.files.join() === e.files.join()) {
+          it.next = null;
+          if (it.v) it.v.loop = it.files.length === 1;
+          continue;
+        }
+        it.next = e;
+        it.dead = false;
+        if (it.v) it.v.loop = false;
+        else swap(it);
+      }
+    };
+    const start = () => (remote ? getRemote().catch(() => getLocal()) : getLocal()).then((M) => {
+      if (gone) return;
+      apply(M);
+      watch = setInterval(step, 500);
+      if (remote) timersRe.push(setInterval(() => {
+        getRemote().then((N) => {
+          if (!gone) apply(N);
+        }).catch(() => {
+        });
+      }, 36e5));
+    });
+    document.addEventListener("visibilitychange", step);
+    poll = setInterval(() => {
+      if (!html.classList.contains("ready")) return;
+      clearInterval(poll);
+      start();
+    }, 500);
+    return {
+      draw,
+      stats: () => ({ playing: items.filter((it) => it.v && !it.v.paused).length, slots: items.filter((it) => !it.dead).map((it) => it.r.idx), err: err.slice() }),
+      dispose() {
+        gone = true;
+        clearInterval(poll);
+        clearInterval(watch);
+        timersRe.forEach(clearInterval);
+        timers.forEach(clearTimeout);
+        document.removeEventListener("visibilitychange", step);
+        for (const it of items) release(it);
+        for (const r of out) if (r.kind !== "chat" && (r.vidOwn || items.some((it) => it.r === r))) r.tex.dispose();
+      }
+    };
+  };
+  const vid = qs?.get("ek_vid") !== "0" && qs?.get("ek_live") !== "1" ? initVid() : null;
   let last = 0, frames = 0, fpsT = performance.now(), fps = 0;
   const tick = () => {
     requestAnimationFrame(tick);
@@ -507,9 +1074,23 @@ async function initEkrany(ctx) {
       frames = 0;
       fpsT = now;
     }
+    if (vid) vid.draw(now);
+    if (typeof hr !== "undefined" && hr) hrFeed();
     for (const r of out) {
       r.mat.uniforms.uT.value = now / 1e3;
       if (now - r.seen > 600 || r.ext) continue;
+      if (r.kind === "hrymni") {
+        if (now - r.last > 32 && (hr.dirty(now) || !r.last)) {
+          hr.draw(r.g, r.W, r.H, now);
+          r.tex.needsUpdate = true;
+          r.last = now;
+        }
+        continue;
+      }
+      if (typeof mon !== "undefined" && mon && (r.kind === "chat" || r.kind === "card")) {
+        r.kind === "card" ? mon.card(r, now) : mon.chatDraw(r, now);
+        continue;
+      }
       if (r.kind === "chat") {
         if (chatDirty || now - r.last > 1e3) {
           drawChat(r, now);
@@ -532,11 +1113,15 @@ async function initEkrany(ctx) {
     r.mat.uniforms.uMap.value = texture || r.tex;
   }, setHas(i, v) {
     out[i].mat.uniforms.uHas.value = v ? 1 : 0;
-  }, chatPush: addMsg, stats: () => ({ fps, n: out.length, chat: chat.length }), dispose() {
+  }, chatPush: addMsg, stats: () => ({ fps, n: out.length, chat: typeof mon !== "undefined" && mon ? mon.n() : chat.length, ...vid ? { vid: vid.stats() } : {}, ...typeof hr !== "undefined" && hr ? { hrymni: hr.stats() } : {} }), dispose() {
     pvGone = true;
+    slGone = true;
+    slT.forEach(clearInterval);
+    if (vid) vid.dispose();
     clearInterval(hk);
     clearInterval(pvT);
     if (live) live.dispose();
+    if (typeof hr !== "undefined" && hr) hr.dispose();
     scene.remove(group);
   } };
   window.__ekrany = api;

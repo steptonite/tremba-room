@@ -1061,7 +1061,7 @@ async function initNeytan(ctx) {
   };
   const st = { name: "", t: 0, dur: 0, tgt: null, prev: "", jumps: 0, z: null, ph: 0, sitK: 0, lieK: 0 };
   let sitK = 0, lieK = 0, tailK = 1, sadK = 0, hdA = 0, wagK = 0, wagT = 0;
-  const HDS = +(qs.get("hds") || 1);
+  const HDS = +(qs.get("hds") || 1), WAGY = qs.get("wagax") === "y";
   const camV = new THREE.Vector3();
   const heading = (du, dv) => Math.atan2(du * E1[0] + dv * E2[0], du * E1[2] + dv * E2[2]);
   S = { ready: false, lastCmd: -1e9, cmdBy: "", name: () => st.name, enter, DV: null, out: false };
@@ -1097,13 +1097,36 @@ async function initNeytan(ctx) {
       }
     };
   })();
+  const hrV = new THREE.Vector3(), hrM = new THREE.Matrix4();
+  let hrB = null;
+  function hindR() {
+    if (!hrB) {
+      hrB = [];
+      model.traverse((b) => {
+        if (b.isBone) hrB.push(b);
+      });
+    }
+    if (!hrB.length) return 0.2 * WPM;
+    holder.updateMatrixWorld(true);
+    hrM.copy(proc.matrixWorld).invert();
+    let lo_ = 1e9, hi_ = -1e9;
+    const p_ = hrB.map((b) => {
+      hrV.setFromMatrixPosition(b.matrixWorld).applyMatrix4(hrM);
+      lo_ = Math.min(lo_, hrV.y);
+      hi_ = Math.max(hi_, hrV.y);
+      return [hrV.y, hrV.z];
+    });
+    let z_ = 0;
+    for (const q of p_) if (q[0] < lo_ + 0.18 * (hi_ - lo_)) z_ = Math.min(z_, q[1]);
+    return S.hindR = clamp(-z_, 0.03 * WPM, 0.2 * WPM);
+  }
   function fxApply() {
     const o = CFXO;
     if (!o.active && !proc.position.z && !o.bubble) {
       bub(null);
       return;
     }
-    const a = Math.max(0, -o.pitch), r = 0.2 * WPM;
+    const a = Math.max(0, -o.pitch), r = a > 1e-3 && NAVFIX && !NOSKIN ? hindR() : 0.2 * WPM;
     proc.rotation.x += o.pitch;
     proc.position.y += o.lift * WPM + r * Math.sin(a);
     proc.position.z = -r * (1 - Math.cos(a));
@@ -2438,9 +2461,10 @@ async function initNeytan(ctx) {
       if (e_) e_.x += CFXO.head;
       else setAdj(B.head, CFXO.head, 0, 0);
     }
-    setAdj(B.t1, TAIL.x, 0, 0);
-    setAdj(B.t2, TAIL.t2, 0, 0);
-    setAdj(B.t3, TAIL.t3, 0, 0);
+    const wz_ = NAVFIX && wagK > 0.02 ? Math.sin(wagT * 15) * wagK : 0, wy_ = WAGY ? wz_ : 0, wzz_ = WAGY ? 0 : wz_;
+    setAdj(B.t1, TAIL.x, wy_ * 0.45, wzz_ * 0.45);
+    setAdj(B.t2, TAIL.t2, wy_ * 0.35, wzz_ * 0.35);
+    setAdj(B.t3, TAIL.t3, wy_ * 0.3, wzz_ * 0.3);
     applyAdj();
     for (const [b, q0] of tailRef) {
       const qc = tailCurl.get(b);
@@ -2470,6 +2494,7 @@ async function initNeytan(ctx) {
       proc.rotation.set(0, 0, 0);
       proc.position.set(0, 0, 0);
       fxApply();
+      if (wagK > 0.02) holder.rotation.y += Math.sin(wagT * 15) * 0.05 * wagK;
     }
     if (LEGS.length && kk < 0.05) {
       try {

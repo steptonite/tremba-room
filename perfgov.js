@@ -1,10 +1,10 @@
 function initPerfgov({ qs, OBS, AUTOQ, aq, curQ, room }) {
   if (qs.get("perfgov") === "0" || OBS || AUTOQ || qs.get("efir") === "1" || navigator.webdriver || !aq) return;
-  const WIN = 2e3, WARM = 1e4, UP_MS = 1e4, DOWN_P90 = 22, UP_P90 = 12;
+  const WIN = 2e3, WARM = 1e4, UP_MS = 1e4, TEL = qs.get("telq") !== "0" && matchMedia("(pointer:coarse)").matches, DOWN_P90 = TEL ? 45 : 22, UP_P90 = TEL ? 36 : 12;
   const dpr0 = Math.min(devicePixelRatio || 1, 2);
   const steps = [];
   if (dpr0 > 1) steps.push({ name: "dpr1.0", apply: () => aq.dpr(1 / Math.min(dpr0, 1.5)), undo: () => aq.dpr(1) });
-  steps.push({ name: "dpr0.8", apply: () => aq.dpr(0.8 / Math.min(dpr0, 1.5)), undo: () => aq.dpr(dpr0 > 1 ? 1 / Math.min(dpr0, 1.5) : 1) });
+  if (!TEL) steps.push({ name: "dpr0.8", apply: () => aq.dpr(0.8 / Math.min(dpr0, 1.5)), undo: () => aq.dpr(dpr0 > 1 ? 1 / Math.min(dpr0, 1.5) : 1) });
   let snowSaved = null;
   steps.push({
     name: "snow-1",
