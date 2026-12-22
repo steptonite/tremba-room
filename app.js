@@ -777,7 +777,10 @@ addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (e.target.tagName === "INPUT" && e.code !== "Escape") return;
+  if (e.code !== "Escape" && e.target.closest?.("input,textarea,select")) {
+    const slid = e.target.tagName === "INPUT" && /^(range|checkbox|radio|color|button)$/.test(e.target.type);
+    if (!slid || /^Arrow/.test(e.code)) return;
+  }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === "KeyH") {
     setUI(!html.classList.contains("ui-off"));
@@ -4041,8 +4044,9 @@ function tick(now, noloop) {
     for (let q = 0; q < 6 && chat.buf.length; q++) onLine(chat.buf.shift());
     chat.scroll = Math.min(chat.scroll, 4 * LH);
   }
-  const dt = Math.min(0.05, (now - tPrev) / 1e3);
+  const dtR = (now - tPrev) / 1e3, dt = Math.min(0.05, dtR);
   tPrev = now;
+  let dtF = dt;
   moodTick(now);
   frames++;
   if (now - fpsT > 1e3) {
@@ -4070,7 +4074,8 @@ function tick(now, noloop) {
       startAuto();
     }
   } else {
-    flyStep(dt);
+    dtF = Math.max(dt, Math.min(0.15, dtR));
+    for (let q = dtF; q > 1e-4; q -= 0.05) flyStep(Math.min(0.05, q));
     const k = 1 - Math.exp(-dt * 9);
     cur.x = cam.x;
     cur.y = cam.y;
@@ -4129,7 +4134,7 @@ function tick(now, noloop) {
   chatTick(now);
   fxStep(dt);
   cineTick(dt, now);
-  camVelStep(dt);
+  camVelStep(dtF);
   applyCam(cur);
   if (cine.fog) cine.fog.sdf.position.copy(camera.position);
   if (frames % 4 === 0) {
@@ -4337,7 +4342,7 @@ function tick(now, noloop) {
           ll();
         }
       }).catch((e) => console.warn("linza", e));
-      import("./kolizia.js?v=1").then((m) => m.initKolizia()).catch((e) => console.warn("kolizia", e));
+      import("./kolizia.js?v=k32d").then((m) => m.initKolizia()).catch((e) => console.warn("kolizia", e));
       import("./chat_ny.js?v=r6").then((m) => m.initChatNy(ctx)).catch((e) => console.warn("chat_ny", e));
       import("./testpanel.js?v=fw2h").then((m) => m.initTestpanel()).catch((e) => console.warn("testpanel", e));
       import("./keruvannia.js?v=6").then((m) => m.initKeruvannia(ctx)).catch((e) => console.warn("keruvannia", e));
