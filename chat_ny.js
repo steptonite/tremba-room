@@ -1,9 +1,20 @@
 const norm = (s) => String(s || "").toLowerCase().replace(/[ʼ’`´']/g, "'").replace(/\s+/g, " ").trim();
 const BAD = /(https?:|www\.|\.com|\.ua|\.ru|t\.me|х[уі]й|хуй|бл[яє]|пізд|єб[аи]|ебать|сука|ньому|нахуй|fuck|shit|cunt)/i;
+const KAMD = { "ліво": "left", "вліво": "left", left: "left", "право": "right", "вправо": "right", right: "right", "вгору": "up", up: "up", "вниз": "down", down: "down", "ближче": "in", in: "in", closer: "in", "далі": "out", out: "out", far: "out" };
+function parseKam(text) {
+  const [cmd, d, num, ...more] = norm(String(text || "").replace(/[\u{E0000}\u200B-\u200D\uFEFF]/gu, "")).split(" ");
+  if (cmd !== "!кам" && cmd !== "!cam") return null;
+  const dir = Object.prototype.hasOwnProperty.call(KAMD, d || "") ? KAMD[d] : null;
+  if (!dir || more.length || num !== void 0 && !/^\d{1,3}$/.test(num) || num !== void 0 && +num === 0) return { err: "невідомий аргумент" };
+  const move = dir === "in" || dir === "out";
+  return { dir, val: num === void 0 ? move ? 0.5 : 15 : move ? Math.min(30, +num) / 10 : Math.min(90, +num) };
+}
+const KAM_FREE = /^!((кам|cam)[1-9]|авто|auto|аутро|outro|чат|chat|фокус|focus|вліво|left|вправо|right|вперед|forward|назад|back|вгору|up|вниз|down|екран|screen|вікно|window|диван|sofa)$/;
 function initChatNy(ctx) {
   if (window.__chatNy) return;
   const qs = ctx.qs, T = () => performance.now(), log = [];
   const snow = /* @__PURE__ */ new Map(), ballLast = /* @__PURE__ */ new Map(), ballQ = [], camVotes = /* @__PURE__ */ new Map(), memLast = /* @__PURE__ */ new Map(), memQ = [];
+  let lastKam = -1e9;
   let lastBall = 0, lastCam = 0, camTimer = 0, level = 0, memShowing = null, snowTimer = 0, fixed = null;
   const rec = (cmd, nick, ok, note) => {
     log.push({ t: Math.round(T()), cmd, nick, ok, note });
@@ -102,20 +113,22 @@ function initChatNy(ctx) {
   const camPlay = (best) => {
     try {
       if (/^m[1-6]$/.test(best)) {
-        const M = window.__camMode;
-        if (!M) return;
-        const n = +best[1], prev = M.get();
-        M.set(n, { chat: true });
+        const M2 = window.__camMode;
+        if (!M2) return;
+        const n = +best[1], prev = M2.get();
+        M2.set(n, { chat: true });
         clearTimeout(camPlay.back);
         camPlay.back = setTimeout(() => {
           try {
-            if (M.get() === n) M.set(prev && prev !== n ? prev : 1);
+            if (M2.get() === n) M2.set(prev && prev !== n ? prev : 1);
           } catch {
           }
         }, 45e3);
         return;
       }
-      window.__polit && window.__polit.play(best);
+      const M = window.__camMode;
+      if (M && M.soft && M.soft()) M.set(1, { silent: true });
+      window.__polit && window.__polit.play(best, { force: true });
     } catch {
     }
   };
@@ -129,14 +142,48 @@ function initChatNy(ctx) {
     if (!camTimer) camTimer = setTimeout(camGo, 1e4);
   };
   const CAMS = { диван: "dyvan", стіл: "stil", стол: "stil", стелаж: "stelazh", двері: "dveri", екран: "ekran", кімната: "kimnata", комната: "kimnata", нейтан: "m3", пес: "m3", очима: "m4", "очима нейтана": "m4" };
-  const REZH = { "1": 1, вільно: 1, "2": 2, обліт: 2, "3": 3, нейтан: 3, "4": 4, очима: 4, "5": 5, плавний: 5, плавно: 5, "6": 6, загальний: 6 };
+  const REZH = { "1": 1, вільно: 1, "2": 2, обліт: 2, "3": 3, нейтан: 3, "4": 4, очима: 4, "5": 5, плавний: 5, плавно: 5, "6": 6, загальний: 6, "7": 7, оберт: 7, навколо: 7, "орбіта": 7, "360": 7 };
   const handle = (login, text, tags, isMod) => {
     const nick = String(login || "?"), msg = norm(text);
     if (msg[0] !== "!") return;
     const [cmd0, ...rest] = msg.split(" "), arg = rest.join(" "), cmd = cmd0.replace(/ʼ/g, "'");
     const N = window.__ny, Y = window.__neytan;
+    const canCam = isMod || !!(tags && tags._test);
+    if (canCam && KAM_FREE.test(cmd)) {
+      try {
+        window.__camMode && window.__camMode.release && window.__camMode.release();
+      } catch {
+      }
+    }
+    const kam = qs.get("camcmd") === "0" ? null : parseKam(text);
+    if (kam) {
+      if (!canCam) {
+        rec("!кам", nick, false, "лише модератор");
+        return;
+      }
+      if (kam.err) {
+        rec("!кам", nick, false, kam.err + ": " + arg);
+        return;
+      }
+      const M = window.__camMode;
+      if (!M || !M.nudge) {
+        rec("!кам", nick, false, "__camMode нема");
+        return;
+      }
+      const nw = T();
+      if (!(tags && tags._test) && nw - lastKam < 1e3) {
+        rec("!кам", nick, false, "кулдаун 1 с");
+        return;
+      }
+      lastKam = nw;
+      clearTimeout(camPlay.back);
+      const ok = M.nudge(kam.dir, kam.val);
+      rec("!кам " + arg, nick, !!ok, kam.dir + " " + kam.val);
+      return;
+    }
     if ((cmd === "!сніг" || cmd === "!снег") && /^(назавжди|навсегда|forever|[0-3]|рівень [0-3]|уровень [0-3]|авто|auto)$/.test(arg)) return;
     if (cmd === "!нейтан" && /^(диван|крісло|кресло|стрибай|прыгай)$/.test(arg)) return;
+    if ((cmd === "!сніг" || cmd === "!снег") && /^(вікно|окно|зверху|сверху)$/.test(arg)) return;
     if (cmd === "!сніг" || cmd === "!снег") {
       if (arg === "стоп" || arg === "stop") {
         if (!isMod) {
@@ -178,6 +225,7 @@ function initChatNy(ctx) {
       rec(cmd, nick, true, "у черзі " + ballQ.length + (N && N.throwBall ? "" : " (__ny нема)"));
       return;
     }
+    if (cmd === "!нейтан" && arg === "геть") return;
     if (cmd === "!нейтан") {
       if (!Y) {
         rec(cmd, nick, false, "__neytan нема");
@@ -298,6 +346,7 @@ function initChatNy(ctx) {
     }
   };
   (window.__chatHooks = window.__chatHooks || []).push(handle);
+  if (qs.get("emglob") !== "0") import("./emouty_global.js?v=1").then((m) => m.initEmoutyGlobal()).catch((e) => console.warn("emouty_global", e));
   setTimeout(() => {
     try {
       window.__ny && window.__ny.warm && window.__ny.warm();
@@ -330,5 +379,7 @@ function initChatNy(ctx) {
   }
 }
 export {
-  initChatNy
+  KAM_FREE,
+  initChatNy,
+  parseKam
 };

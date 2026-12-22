@@ -47,7 +47,6 @@ const whenOpen = new Promise((r) => {
 });
 let ov = null, elNum, elBar, elFill, elHint;
 function load() {
-  
   try {
     if (qs.get("startreset") === "1") {
       localStorage.removeItem(KEY);

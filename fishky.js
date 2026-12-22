@@ -3,14 +3,14 @@ const BAD = /(https?:|www\.|\.com|\.ua|\.ru|t\.me|х[уі]й|хуй|бл[яє]|�
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const STRINGS = [
-  { id: "screen", pts: [[25.54, 7.05, 12.39], [23.65, 7.06, 13.04], [15.82, 6.99, 15.54], [5.52, 6.92, 19.4], [-0.45, 7.1, 21.34]], n: [-0.325, 0, -0.945], off: 0.16, sag: 0.065 },
-  { id: "pipe", pts: [[-0.6, 6.16, 21.23], [-2.41, 6.34, 15.72], [-4.55, 6.38, 9.15], [-7.31, 6.53, 0.73]], n: [0.945, 0, -0.325], off: 0.3, sag: 0.075 },
-  { id: "window", pts: [[23.1, 6.7, -10.8], [24.7, 6.7, -4.2], [26.95, 6.7, 5.7], [28.3, 6.7, 10.8]], n: [-0.945, 0, 0.325], off: 0.2, sag: 0.06 },
-  { id: "back", pts: [[13.8, 7.05, -7.98], [17.9, 7.26, -9.31], [22.47, 7.2, -10.8]], n: [0.31, 0, 0.95], off: 0.3, sag: 0.08 }
+  { id: "screen", pts: [[25.54, 7.05, 12.39], [23.65, 7.06, 13.04], [15.82, 6.99, 15.54], [5.52, 6.92, 19.4], [-0.45, 7.1, 21.34]], n: [-0.325, 0, -0.945], off: 0.28, sag: 0.065 },
+  { id: "pipe", pts: [[-0.6, 6.16, 21.23], [-2.41, 6.34, 15.72], [-4.55, 6.38, 9.15], [-7.31, 6.53, 0.73]], n: [0.945, 0, -0.325], off: 0.42, sag: 0.075 },
+  { id: "window", pts: [[23.1, 6.7, -10.8], [24.7, 6.7, -4.2], [26.95, 6.7, 5.7], [28.3, 6.7, 10.8]], n: [-0.945, 0, 0.325], off: 0.32, sag: 0.06 },
+  { id: "back", pts: [[13.8, 7.05, -7.98], [17.9, 7.26, -9.31], [22.47, 7.2, -10.8]], n: [0.31, 0, 0.95], off: 0.42, sag: 0.08 }
   /* snih12: рядок shelf прибрано, його провис перетинав стелаж (g1_c6) */
 ];
 const N_TARGET = 190;
-const KEEP = [[-8, 0, -14.5, 4.6], [-1, 0, -17, 4.8], [5.5, 0, -18.5, 4.2], [12.2, -1.7, -7.7, 2.6]];
+const KEEP = [[-8, 0, -14.5, 4.6], [-1, 0, -17, 4.8], [5.5, 0, -18.5, 4.2], [12.2, -1.7, -7.7, 2.6], [10.67, 7.8, 5.27, 1.7]];
 const TONES = [[1, 1, 1], [0.66, 0.6, 0.54], [0.4, 0.42, 0.47]];
 const PATCHK = [0.88, 0.7, 0.7];
 const PATCH = [[23, 7.6, 0.5, 6], [22, -5.5, 0, 4]];
@@ -35,7 +35,7 @@ async function run({ scene, THREE, camera, renderer, qs }) {
   const NOW = () => FIX.t === null ? performance.now() : FIX.t;
   const meta = window.__ctx && window.__ctx.meta || {};
   const T0 = NOW();
-  const U = { uT: { value: 0 }, uV: { value: 0 }, uPx: { value: 600 }, uLightK: { value: 1 } };
+  const U = { uT: { value: 0 }, uV: { value: 0 }, uPx: { value: 600 }, uLightK: { value: 1 }, uOH: { value: null }, uOO: { value: new THREE.Vector2() }, uOC: { value: 0.1 }, uON: { value: new THREE.Vector2(2, 2) }, uOcam: { value: new THREE.Vector3() }, uOon: { value: 0 }, uSelf: { value: 0.5 }, uGK: { value: 1 } };
   const stat = { ms: 0, n: 0, draws: 0 };
   let draws = 0;
   const sw = (a, b, sag, k) => {
@@ -83,7 +83,7 @@ async function run({ scene, THREE, camera, renderer, qs }) {
     link("lk1", [last(W), first(Sc)], Sc.n);
     link("lk2", [last(Sc), first(P)], P.n);
     const pa = P.A[P.A.length - 2], pb = last(P), ba = first(B), dL = pb.clone().sub(pa).setY(0).normalize(), dB = new THREE.Vector3(-0.31, 0, -0.95).normalize();
-    const K0 = new THREE.Vector3(8.4 + 0.31 * 0.3, 0, -24.6 + 0.95 * 0.3), dK = new THREE.Vector3(0.95, 0, -0.31).normalize();
+    const K0 = new THREE.Vector3(8.4 + 0.31 * 0.5, 0, -24.6 + 0.95 * 0.5), dK = new THREE.Vector3(0.95, 0, -0.31).normalize();
     const hit = (p0, d0, p1, d1) => {
       const den = d0.x * d1.z - d0.z * d1.x, t = ((p1.x - p0.x) * d1.z - (p1.z - p0.z) * d1.x) / den;
       return new THREE.Vector3(p0.x + d0.x * t, 0, p0.z + d0.z * t);
@@ -152,9 +152,26 @@ async function run({ scene, THREE, camera, renderer, qs }) {
     const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.02, 4, false).toNonIndexed();
     wireGeos.push(g);
   }
-  const wire = new THREE.Mesh(merge(wireGeos), new THREE.MeshBasicMaterial({ color: 1380621, fog: false }));
+  const OCCG = `
+uniform sampler2D uOH; uniform vec2 uOO; uniform float uOC; uniform vec2 uON; uniform vec3 uOcam; uniform float uOon;
+float girOcc(vec3 P){ if (uOon < 0.5) return 0.0; float vis = 1.0;
+  for (int k = 1; k <= 18; k++){ vec3 p = mix(uOcam, P, float(k) / 19.0 * 0.94); vec2 g = floor((p.xz - uOO) / uOC);
+    if (g.x < 0.0 || g.y < 0.0 || g.x >= uON.x || g.y >= uON.y) continue; float h = texelFetch(uOH, ivec2(g), 0).r; vis *= 1.0 - smoothstep(0.12, 0.40, h - p.y); }
+  return 1.0 - vis; }`;
+  const occLink = () => {
+    const o = window.__nyOcc;
+    if (!o || !o.U || !o.U.tH.value) return;
+    U.uOH.value = o.U.tH.value;
+    U.uOO.value.copy(o.U.uO.value);
+    U.uOC.value = o.U.uC.value;
+    U.uON.value.copy(o.U.uN.value);
+    camera.getWorldPosition(U.uOcam.value);
+    U.uOon.value = 1;
+  };
+  const wire = new THREE.Mesh(merge(wireGeos), new THREE.ShaderMaterial({ uniforms: U, fog: false, vertexShader: OCCG + `varying float vO; void main(){ vO = girOcc(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`, fragmentShader: `varying float vO; void main(){ if (vO > 0.5) discard; gl_FragColor = vec4(0.082, 0.066, 0.051, 1.0); }` }));
   wire.frustumCulled = false;
   wire.renderOrder = 4;
+  wire.onBeforeRender = occLink;
   scene.add(wire);
   draws++;
   const sock = new THREE.CylinderGeometry(0.052, 0.04, 0.1, 8, 1).translate(0, -0.05, 0).toNonIndexed();
@@ -166,10 +183,19 @@ async function run({ scene, THREE, camera, renderer, qs }) {
   ibg.setAttribute("position", bg.attributes.position);
   ibg.setAttribute("normal", bg.attributes.normal);
   ibg.setAttribute("aPart", bg.attributes.aPart);
+  const kelvinRGB = (K) => {
+    const t = K / 100;
+    let r, g, b;
+    r = t <= 66 ? 255 : 329.7 * Math.pow(t - 60, -0.1332);
+    g = t <= 66 ? 99.47 * Math.log(t) - 161.12 : 288.12 * Math.pow(t - 60, -0.0755);
+    b = t >= 66 ? 255 : t <= 19 ? 0 : 138.52 * Math.log(t - 10) - 305.04;
+    return [r, g, b].map((x) => Math.max(0, Math.min(255, x)) / 255);
+  };
+  const WARMC = kelvinRGB(2700);
   const aPos = new Float32Array(N * 3), aCol = new Float32Array(N * 3), aLit = new Float32Array(N), aSeed = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     aPos.set([bulbs[i].p.x, bulbs[i].p.y, bulbs[i].p.z], i * 3);
-    aCol.set([1, 0.74, 0.42], i * 3);
+    aCol.set(WARMC, i * 3);
     aSeed[i] = Math.random();
   }
   const attrPos = new THREE.InstancedBufferAttribute(aPos, 3), attrCol = new THREE.InstancedBufferAttribute(aCol, 3), attrLit = new THREE.InstancedBufferAttribute(aLit, 1), attrSeed = new THREE.InstancedBufferAttribute(aSeed, 1);
@@ -177,13 +203,13 @@ async function run({ scene, THREE, camera, renderer, qs }) {
   attrLit.setUsage(THREE.DynamicDrawUsage);
   for (const [k, a] of [["aPos", attrPos], ["aCol", attrCol], ["aLit", attrLit], ["aSeed", attrSeed]]) ibg.setAttribute(k, a);
   ibg.instanceCount = N;
-  const bulbMat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: `
-    attribute vec3 aPos, aCol; attribute float aLit, aSeed, aPart; uniform float uT, uV;
+  const bulbMat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: OCCG + `
+    attribute vec3 aPos, aCol; attribute float aLit, aSeed, aPart; uniform float uT, uV, uSelf; varying float vO;
     varying vec3 vN, vC, vV; varying float vP, vL;
-    void main(){ vec3 w = aPos + position; vN = normalize(normalMatrix * normal); vC = aCol; vP = aPart; vL = aLit * (1.0 + 0.05 * sin(uT * 2.1 + aSeed * 30.0));
+    void main(){ vec3 w = aPos + position; vN = normalize(normalMatrix * normal); vC = aCol; vP = aPart; vO = girOcc(aPos + vec3(0.0, -0.1, 0.0)); vL = max(aLit, uSelf * uV) * (1.0 + 0.05 * sin(uT * 2.1 + aSeed * 30.0));
       vec4 mv = viewMatrix * vec4(w, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`, fragmentShader: `
-    uniform float uV; varying vec3 vN, vC, vV; varying float vP, vL;
-    void main(){ float fr = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
+    uniform float uV; varying float vO; varying vec3 vN, vC, vV; varying float vP, vL;
+    void main(){ if (vO > 0.5) discard; float fr = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
       vec3 col; if (vP < 0.5){ col = vec3(0.17, 0.135, 0.09) * (1.0 - 0.45 * uV) + vec3(0.06) * fr; }
       else { /* svitlo19.12: скло, а не жовта крапля: прозоре скло з відблиском + слабка тепла серцевина (вдень ледь помітна) */
         vec3 glass = mix(vec3(0.60, 0.60, 0.56), vec3(0.20, 0.19, 0.17), uV); vec3 warm = mix(vec3(1.0, 0.72, 0.40), vC, clamp(vL * 1.6, 0.0, 1.0));
@@ -202,11 +228,11 @@ async function run({ scene, THREE, camera, renderer, qs }) {
   gg.setAttribute("position", quad.attributes.position);
   for (const [k, a] of [["aPos", attrPos], ["aCol", attrCol], ["aLit", attrLit], ["aSeed", attrSeed]]) gg.setAttribute(k, a);
   gg.instanceCount = N;
-  const glowMat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, vertexShader: `
-    attribute vec3 aPos, aCol; attribute float aLit, aSeed; uniform float uT, uV; varying vec2 vU; varying vec3 vC; varying float vI;
-    void main(){ vec3 c = aPos + vec3(0.0, -0.2, 0.0); float lit = aLit; float tw = 1.0 + 0.07 * sin(uT * 1.7 + aSeed * 40.0);
-      vI = (mix(0.05, 0.5, uV) + lit * 0.8) * tw; vC = mix(vec3(1.0, 0.72, 0.40), aCol, clamp(lit * 1.6, 0.0, 1.0));
-      float r = 0.34 + 0.5 * min(lit, 1.6) + 0.22 * uV; vec4 mv = viewMatrix * vec4(c, 1.0); mv.xy += position.xy * r; vU = position.xy; gl_Position = projectionMatrix * mv; }`, fragmentShader: `
+  const glowMat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, vertexShader: OCCG + `
+    attribute vec3 aPos, aCol; attribute float aLit, aSeed; uniform float uT, uV, uSelf, uGK; varying vec2 vU; varying vec3 vC; varying float vI;
+    void main(){ vec3 c = aPos + vec3(0.0, -0.2, 0.0); float lit = max(aLit, uSelf * uV); float tw = 1.0 + 0.07 * sin(uT * 1.7 + aSeed * 40.0);
+      vI = (mix(0.05, 0.85, uV) + lit * 0.8) * tw * uGK * (1.0 - smoothstep(0.3, 0.7, girOcc(aPos))); vC = mix(vec3(1.0, 0.66, 0.34), aCol, clamp(lit * 1.6, 0.0, 1.0));
+      float r = 0.34 + 0.5 * min(lit, 1.6) + 0.45 * uV; vec4 mv = viewMatrix * vec4(c, 1.0); mv.xy += position.xy * r; vU = position.xy; gl_Position = projectionMatrix * mv; }`, fragmentShader: `
     varying vec2 vU; varying vec3 vC; varying float vI; void main(){ float d = dot(vU, vU); float g = exp(-d * 5.5) * (1.0 - smoothstep(0.75, 1.0, d)); gl_FragColor = vec4(vC * g * vI * 0.55, g); }` });
   const glowMesh = new THREE.Mesh(gg, glowMat);
   glowMesh.frustumCulled = false;
@@ -807,7 +833,7 @@ async function run({ scene, THREE, camera, renderer, qs }) {
   };
   const voteMood = (nick, isMod, to) => {
     const now = NOW();
-    if (Math.abs(vechir.target - to) < 0.01) {
+    if (window.__light ? window.__light.state === (to ? "evening" : "day") : Math.abs(vechir.target - to) < 0.01) {
       rec(to ? "!вечір" : "!день", nick, false, "вже так");
       return;
     }
@@ -885,14 +911,27 @@ async function run({ scene, THREE, camera, renderer, qs }) {
           aCol.set([girCol.r, girCol.g, girCol.b], i * 3);
           tgt[i] = 0.62;
         } else {
-          aCol.set([1, 0.74, 0.42], i * 3);
+          aCol.set(WARMC, i * 3);
           tgt[i] = lampOn ? 0.62 : 0;
         }
         active.add(i);
       }
       attrCol.needsUpdate = true;
     };
-    window.__fishkyKr = { light(m) {
+    window.__fishkyKr = { kelvin(K) {
+      const c = kelvinRGB(+K || 2700);
+      WARMC[0] = c[0];
+      WARMC[1] = c[1];
+      WARMC[2] = c[2];
+      if (!girCol) setBulbs();
+      return c;
+    }, glow(k) {
+      U.uGK.value = Math.max(0, +k);
+      return U.uGK.value;
+    }, self(k) {
+      U.uSelf.value = Math.max(0, +k);
+      return U.uSelf.value;
+    }, light(m) {
       const k = m === 1 || m === 2 ? m : 0;
       toneT = TONES[k].slice();
       pkT = PATCHK[k];
@@ -922,6 +961,7 @@ async function run({ scene, THREE, camera, renderer, qs }) {
     } };
   }
   glowMesh.onBeforeRender = () => {
+    occLink();
     const t0 = performance.now();
     const now = NOW();
     U.uT.value = (now - T0) / 1e3;

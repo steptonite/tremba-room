@@ -633,6 +633,10 @@ async function initEfir(ctx) {
       for (const e of [...bt?.channelEmotes || [], ...bt?.sharedEmotes || []]) add(e.code, "https://cdn.betterttv.net/emote/" + e.id + "/2x.webp");
     } catch {
     }
+    setTimeout(() => {
+      if (new URLSearchParams(location.search).get("emglob") === "0") return;
+      for (const [n, k] of window.__EMN || []) if (!emoMap.has(n)) add(n, k[1] === ":" ? k[0] === "7" ? "https://cdn.7tv.app/emote/" + k.slice(2) + "/2x.webp" : k[0] === "b" ? "https://cdn.betterttv.net/emote/" + k.slice(2) + "/2x.webp" : "https://cdn.frankerfacez.com/emote/" + k.slice(2) + "/2" : "https://static-cdn.jtvnw.net/emoticons/v2/" + k + "/default/dark/2.0");
+    }, 8e3);
   }
   let infoMonths = "";
   function badgeHtml(str) {
@@ -953,7 +957,6 @@ async function initEfir(ctx) {
     for (let k = 0; k < 6; k++) setTimeout(feed, 300 + k * 350);
     setInterval(feed, 2600);
   }
-
   let last = performance.now();
   (function loop(now) {
     const dt = Math.min(0.25, (now - last) / 1e3);

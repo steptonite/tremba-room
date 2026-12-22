@@ -1,6 +1,6 @@
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-import { makeFx, parseCmd } from "./neytan_cmd.js?v=cmd1";
+import { makeFx, parseCmd } from "./neytan_cmd.js?v=cmd2";
 const WPM = 5.884;
 const MARGIN = 0.4 * WPM;
 const HEIGHT_M = 0.36;
@@ -595,18 +595,84 @@ async function initNeytan(ctx) {
     g.fillStyle = r;
     g.fillRect(0, 0, 64, 64);
     const t = new THREE.CanvasTexture(c);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, depthTest: true }));
     m.rotation.x = -Math.PI / 2;
     m.renderOrder = 1450;
     return m;
   })();
   sh.scale.set(HEIGHT_M * WPM * 1.5, HEIGHT_M * WPM * 2, 1);
+  if (!qs.has("tin0")) {
+    try {
+      const oM = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true, side: THREE.DoubleSide }), og = new THREE.Group();
+      og.name = "neytanOcc";
+      og.renderOrder = 1299;
+      const DV = [[17.488, -7.384, 13.33, 5.695, 3.093, 3.167, 0.1602066606283188, 0.9870834946632385], [20.254, -7.197, -2.036, 2.835, 5.291, 3.541, 0.28595221042633057, 0.9582439064979553], [22.098, -7.135, 1.636, 4.055, 2.743, 3.663, 0.7071080207824707, 0.7071055173873901], [20.043, -7.447, 0.641, 1.805, 4.34, 3.041, 0.17066054046154022, 0.9853299260139465], [18.919, -7.81, 6.166, 1.56, 3.763, 2.315, 0.07622599601745605, 0.9970905780792236], [22.754, -7.095, 8.136, 3.5, 1.388, 3.744, 0.12219386547803879, 0.9925062656402588], [20.705, -7.115, 11.809, 1.273, 1.678, 3.705, 0.12219386547803879, 0.9925062656402588]];
+      for (const d of DV) {
+        const w = Math.max(0.2, d[3] - 0.48), dp = Math.max(0.2, d[4] - 0.48), h = Math.max(0.2, d[5] - 0.16), yb = d[1] - d[5] / 2;
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, dp), oM);
+        m.position.set(d[0], yb + h / 2, d[2]);
+        m.quaternion.set(0, d[6], 0, d[7]);
+        m.frustumCulled = false;
+        m.renderOrder = 1299;
+        og.add(m);
+      }
+      scene.add(og);
+      fetch("ny/okluder_scene.json?v=1").then((r) => r.ok ? r.json() : null).then((J) => {
+        if (!J || !Array.isArray(J.objects)) return;
+        for (const ob of J.objects) {
+          if (ob.role === "floor") continue;
+          let pp = ob.pos, ii = ob.idx;
+          if (ob.role === "door") {
+            const sdf = (x, z) => (x + 4.62) * -0.9856 + (z - 10.95) * 0.169, out = [];
+            for (let t = 0; t < ii.length; t += 3) {
+              const poly = [0, 1, 2].map((k) => {
+                const v = ii[t + k] * 3;
+                return [pp[v], pp[v + 1], pp[v + 2]];
+              }), r = [];
+              for (let k = 0; k < 3; k++) {
+                const A2 = poly[k], B2 = poly[(k + 1) % 3], da = sdf(A2[0], A2[2]), db = sdf(B2[0], B2[2]);
+                if (da <= 0) r.push(A2);
+                if (da <= 0 !== db <= 0) {
+                  const f = da / (da - db);
+                  r.push([A2[0] + (B2[0] - A2[0]) * f, A2[1] + (B2[1] - A2[1]) * f, A2[2] + (B2[2] - A2[2]) * f]);
+                }
+              }
+              for (let k = 1; k + 1 < r.length; k++) out.push(r[0], r[k], r[k + 1]);
+            }
+            pp = out.flat();
+            ii = out.map((_, k) => k);
+            if (!ii.length) continue;
+          }
+          const gg = new THREE.BufferGeometry();
+          gg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pp), 3));
+          gg.setIndex(ii);
+          const mm = new THREE.Mesh(gg, oM);
+          mm.frustumCulled = false;
+          mm.renderOrder = 1299;
+          mm.name = "neytanOcc_" + ob.name;
+          og.add(mm);
+        }
+      }).catch(() => {
+      });
+    } catch (e) {
+      console.warn("tinOcc", e);
+    }
+  }
   const root = new THREE.Group();
   root.add(holder, sh);
   sh.position.y = 0.04;
   root.visible = false;
   scene.add(root);
   const CLIP = new THREE.Plane(new THREE.Vector3(1, 0, 0), 1e5);
+  {
+    CLIP.normal.set(0.9856, 0, -0.169);
+    let _c = 1e5;
+    Object.defineProperty(CLIP, "constant", { get() {
+      return _c;
+    }, set(v) {
+      _c = v > 1e4 ? v : 6.403 - 0.35;
+    }, configurable: true });
+  }
   try {
     ctx.renderer.localClippingEnabled = true;
   } catch (e) {
@@ -741,6 +807,7 @@ async function initNeytan(ctx) {
     for (let k = -1; k <= 1; k++) if (wkD(x + sx * ROFF * k, z + cz * ROFF * k) < RB + 0.5 * WK.cs) return false;
     return true;
   };
+  const NAVFIX = qs.get("pesfix") !== "0";
   const cellXZ = (k) => [WK.x0 + (k % WK.gx + 0.5) * WK.cs, WK.z0 + ((k / WK.gx | 0) + 0.5) * WK.cs];
   const nearestFreeCell = (x, z, ok) => {
     const G = WK, i0 = Math.floor((x - G.x0) / G.cs), j0 = Math.floor((z - G.z0) / G.cs);
@@ -1050,6 +1117,13 @@ async function initNeytan(ctx) {
       const k = parseCmd(text);
       if (!k) return;
       const nm = String(login || "?");
+      if (st.name === "nout") {
+        if (!graced()) {
+          S.cmdBy = nm.slice(0, 24);
+          S.back();
+        }
+        return;
+      }
       if (k === "come") {
         S.cmdBy = nm.slice(0, 24);
         S.call();
@@ -1059,6 +1133,7 @@ async function initNeytan(ctx) {
         const now = performance.now();
         if (now - (S._stT || 0) < 1e3) return;
         S._stT = now;
+        if (NAVFIX && st.name === "nin") S.pend = k === "sit" ? "sit" : "lie";
         if (!/^(walk|come|zoom|sit|lie|sniff|wait|look|scratch|hop)$/.test(st.name)) return;
         enter(k === "sit" ? "sit" : "lie");
         st.dur = k === "sit" ? 10 : k === "lie" ? 9 : 40;
@@ -1068,13 +1143,30 @@ async function initNeytan(ctx) {
     } catch (e) {
     }
   });
+  const EXITS = /^(nin|nout|dcome|dkick)$/;
+  S.back = () => {
+    if (st.name !== "nout") return false;
+    enter(st.ph >= 3 && O[0] + P.u < DOOR.xin - 0.5 ? "nin" : "come");
+    return true;
+  };
+  const graced = () => performance.now() - (S.kickAt || -1e9) < 2500;
+  const ext = (n) => () => {
+    if (NAVFIX && st.name === "nin") S.pend = n;
+    if (S.out || st.name === "nin") return;
+    if (st.name === "nout") {
+      if (!graced()) S.back();
+      return;
+    }
+    enter(n);
+  };
   S.call = () => {
     if (S.out) enter("nin");
-    else if (!/^(d|n)/.test(st.name)) enter("come");
+    else if (!S.back() && !EXITS.test(st.name)) enter("come");
   };
   S.kick = () => {
     S.kickAt = performance.now();
-    if (!S.out && !/^(d|n)/.test(st.name)) enter("nout");
+    if (NAVFIX && st.name === "nin") S.pend = "nout";
+    if (!S.out && !EXITS.test(st.name)) enter("nout");
   };
   const WEIGHTS = { walk: 1.8, sniff: 1.1, sit: 2.8, lie: 2.2, zoom: 0.45, look: 1.4, hop: 0.6, scratch: 0.5 };
   function nextState() {
@@ -1107,11 +1199,28 @@ async function initNeytan(ctx) {
     return "walk";
   }
   function enter(name) {
+    if (S.pend && st.name === "nin" && name !== "nin") {
+      name = S.pend;
+      S.pend = null;
+    }
     if (/^hop[AJSD]$/.test(st.name) && !/^(hop[AJSD]|wait|nout)$/.test(name) && !(name === "sit" && S.out)) return;
     st.prev = st.name;
     st.name = name;
     st.t = 0;
     gait = null;
+    st.run = 0;
+    if (name !== "zoom") S.zoomTry = 0;
+    if (/^n(in|out)$/.test(st.prev) && !/^n(in|out)$/.test(name)) {
+      CLIP.constant = 1e5;
+      st.free = false;
+      st.tgt2 = null;
+      if (O[0] + P.u < DOOR.xcl + 0.5) {
+        P.u = DOOR.xin - O[0];
+        P.v = DOOR.z - O[2];
+        P.sp = 0;
+        NAV.kt = -9;
+      }
+    }
     switch (name) {
       case "walk": {
         let [u, v] = pick(P.u, P.v, 1.2 * WPM, 4 * WPM);
@@ -1161,14 +1270,21 @@ async function initNeytan(ctx) {
           const k0 = startCell(P.u, P.v), vis = k0 >= 0 ? reachFrom(k0) : null;
           for (const RR of [0.85 * MW, 0.6 * MW]) {
             R = RR;
-            for (let i = 0; i < 80 && !c && vis; i++) {
+            let bs = -9;
+            for (let i = 0; i < 80 && (NAVFIX || !c) && vis; i++) {
               const th = rnd(0, 6.283), u = P.u + Math.cos(th) * R, v = P.v + Math.sin(th) * R;
               let ok = true;
               for (let q = 0; q < 32 && ok; q++) {
                 const a = q * 0.19635, x = O[0] + u + Math.cos(a) * R, z = O[2] + v + Math.sin(a) * R, k = wkIdx(x, z);
                 if (k < 0 || !vis[k] || WK.D[k] < RC + 0.05 * MW) ok = false;
               }
-              if (ok) c = [u, v];
+              if (ok) {
+                const sc2 = NAVFIX ? Math.cos(heading(Math.sin(th), -Math.cos(th)) - P.yaw) : 0;
+                if (!c || sc2 > bs) {
+                  bs = sc2;
+                  c = [u, v];
+                }
+              }
             }
             if (c) break;
           }
@@ -1176,6 +1292,20 @@ async function initNeytan(ctx) {
           const u = rnd(lo[0] + R, hi[0] - R), v = rnd(lo[1] + R, hi[1] - R);
           if (!obsHit(u, v, R + 0.3)) c = [u, v];
         }
+        if (!c && NAVFIX && WK && !S.zoomTry) {
+          const far = pick(P.u, P.v, 1.5 * WPM, 4 * WPM);
+          if (far) {
+            S.zoomTry = 1;
+            st.name = "walk";
+            st.run = 1;
+            st.tgt = far;
+            st.dur = 40;
+            play(A.gallop, { ts: 1 });
+            gait = { act: A.gallop, v: V.gallop };
+            return;
+          }
+        }
+        S.zoomTry = 0;
         if (!c) {
           enter("sit");
           return;
@@ -1248,9 +1378,13 @@ async function initNeytan(ctx) {
         st.ph = 0;
         st.dur = 99;
         st.t2 = 0;
-        P.u = DOOR.xout - O[0];
-        P.v = DOOR.z - O[2];
-        P.yaw = heading(1, 0);
+        st.tgt2 = null;
+        st.turn = st.prev === "nout";
+        if (!st.turn) {
+          P.u = DOOR.xout - O[0];
+          P.v = DOOR.z - O[2];
+          P.yaw = heading(1, 0);
+        }
         P.sp = 0;
         P.w = 0;
         root.visible = true;
@@ -1263,6 +1397,7 @@ async function initNeytan(ctx) {
         break;
       }
       case "nout": {
+        LIFT.y = 0;
         st.free = false;
         st.ph = 0;
         st.dur = 99;
@@ -1425,6 +1560,28 @@ async function initNeytan(ctx) {
     const L = Math.hypot(du, dv) || 1;
     du /= L;
     dv /= L;
+    if (NAVFIX && !direct && !st.free) {
+      const dy = wrapA(heading(du, dv) - P.yaw), sx = Math.sin(P.yaw), cz = Math.cos(P.yaw);
+      if (Math.abs(dy) < 0.3) st.tq = 0;
+      else if (!st.tq && Math.abs(dy) > 0.6 && !(bodyOK(P.u + sx * 0.2 * MW, P.v + cz * 0.2 * MW, P.yaw) && bodyOK(P.u + sx * 0.45 * MW, P.v + cz * 0.45 * MW, P.yaw))) st.tq = 1;
+      if (st.tq) {
+        P.w = 0;
+        P.sp = Math.max(0, P.sp - 2 * DEC * dt);
+        const ny4 = P.yaw + clamp(dy * 5, -3, 3) * dt;
+        if (bodyOK(P.u, P.v, ny4)) P.yaw = ny4;
+        else {
+          const x_ = O[0] + P.u, z_ = O[2] + P.v, k = nearestFreeCell(x_, z_, (q) => WK.D[q] >= RB + ROFF + 0.5 * WK.cs);
+          if (k >= 0) {
+            const c = cellXZ(k), dx = c[0] - x_, dz = c[1] - z_, d = Math.hypot(dx, dz), m = Math.min(d, 0.6 * MW * dt);
+            if (d > 0.02) {
+              P.u += dx / d * m;
+              P.v += dz / d * m;
+            } else P.yaw = ny4;
+          }
+        }
+        return rem;
+      }
+    }
     const err = turnTo(heading(du, dv), dt, rate);
     if (rem < 0.5 * WPM && err > 0.9 && !st.free) {
       P.sp = Math.max(0, P.sp - 2 * DEC * dt);
@@ -1443,6 +1600,33 @@ async function initNeytan(ctx) {
     } else {
       P.sp *= 0.4;
       st.blk = (st.blk || 0) + dt;
+      if (NAVFIX && st.blk > 0.1) {
+        const dy = wrapA(heading(du, dv) - P.yaw), ny3 = P.yaw + clamp(dy * 4, -2.2, 2.2) * dt;
+        P.w = 0;
+        if (Math.abs(dy) > 0.05 && bodyOK(P.u, P.v, ny3)) {
+          P.yaw = ny3;
+          st.blk = Math.max(0.11, st.blk - dt);
+        } else {
+          const x_ = O[0] + P.u, z_ = O[2] + P.v, k = nearestFreeCell(x_, z_, (q) => WK.D[q] >= RB + ROFF + 0.5 * WK.cs);
+          if (k >= 0) {
+            const c = cellXZ(k), dx = c[0] - x_, dz = c[1] - z_, d = Math.hypot(dx, dz), m = Math.min(d, 0.5 * MW * dt);
+            if (d > 0.02) {
+              P.u += dx / d * m;
+              P.v += dz / d * m;
+              st.blk = Math.max(0.11, st.blk - dt);
+            } else if (Math.abs(dy) > 0.05) {
+              P.yaw = ny3;
+              st.blk = Math.max(0.11, st.blk - dt);
+            } else if (wkD(O[0] + nu, O[2] + nv) >= RC) {
+              P.u = nu;
+              P.v = nv;
+              P.sp = Math.max(P.sp, 0.2 * MW);
+              st.sq = 0.5;
+              st.blk = 0.11;
+            }
+          }
+        }
+      }
     }
     return rem - step;
   };
@@ -1727,6 +1911,34 @@ async function initNeytan(ctx) {
       S.entT = 0;
       enter("nin");
     }
+    if (/^n(in|out)$/.test(st.name) && !S.hold) {
+      const x_ = O[0] + P.u, z_ = O[2] + P.v;
+      if (S._xs !== st.name) {
+        S._xs = st.name;
+        S._xa = [x_, z_];
+        S._xi = 0;
+        S._xt = 0;
+      }
+      S._xt += dt;
+      if (Math.hypot(x_ - S._xa[0], z_ - S._xa[1]) > 0.1 * MW) {
+        S._xa = [x_, z_];
+        S._xi = 0;
+      } else S._xi += dt;
+      if (S._xi > 8 || S._xt > 90) {
+        S._xs = null;
+        S.exitResets = (S.exitResets || 0) + 1;
+        P.sp = 0;
+        gait = null;
+        if (st.name === "nin") enter("wait");
+        else {
+          root.visible = false;
+          S.out = true;
+          st.name = "out";
+          st.free = false;
+          CLIP.constant = 1e5;
+        }
+      }
+    } else S._xs = null;
     if (/^(walk|come|zoom)$/.test(st.name) && P.sp < 0.02 * WPM) {
       S._hg = (S._hg || 0) + dt;
       if (S._hg > 8) {
@@ -1791,8 +2003,10 @@ async function initNeytan(ctx) {
     const wasSit = st.name === "sit", wasLie = st.name === "lie";
     if (WK) {
       const x_ = O[0] + P.u, z_ = O[2] + P.v;
-      if (wkD(x_, z_) < RC * 0.8 && !st.free) {
-        const k = nearestFreeCell(x_, z_);
+      if (st.sq > 0) st.sq -= dt;
+      const bad_ = NAVFIX && !st.free && !(st.sq > 0) && !bodyOK(P.u, P.v, P.yaw);
+      if ((wkD(x_, z_) < RC * 0.8 || bad_) && !st.free) {
+        const k = nearestFreeCell(x_, z_, bad_ ? (q) => WK.D[q] >= RB + ROFF + 0.5 * WK.cs : void 0);
         if (k >= 0) {
           const c = cellXZ(k), dx = c[0] - x_, dz = c[1] - z_, d = Math.hypot(dx, dz) || 1, m = Math.min(d, 0.9 * MW * dt);
           P.u += dx / d * m;
@@ -1801,7 +2015,7 @@ async function initNeytan(ctx) {
       }
       if ((st.blk || 0) > 1.5) {
         st.blk = 0;
-        if (st.name === "hopA") NAV.kt = -9;
+        if (st.name === "hopA" || NAVFIX && st.name === "nout") NAV.kt = -9;
         else if (st.name !== "wait") enter("wait");
       }
     }
@@ -1812,8 +2026,8 @@ async function initNeytan(ctx) {
           enter("walk");
           break;
         }
-        const left = moveTo(st.tgt[0], st.tgt[1], Math.min(0.75 * WPM, 2 * V.walk), dt, 4.5);
-        if (left < 0.2 * WPM && P.sp < 0.6 * WPM) enter(Math.random() < 0.35 ? "wait" : nextState());
+        const left = moveTo(st.tgt[0], st.tgt[1], st.run ? Math.min(1.9 * WPM, 1.6 * V.gallop) : Math.min(0.75 * WPM, 2 * V.walk), dt, st.run ? 7 : 4.5);
+        if (left < 0.2 * WPM && P.sp < 0.6 * WPM) enter(st.run ? "zoom" : Math.random() < 0.35 ? "wait" : nextState());
         break;
       }
       case "sit":
@@ -1940,6 +2154,14 @@ async function initNeytan(ctx) {
         break;
       }
       case "nin": {
+        if (st.turn) {
+          const d = wrapA(heading(1, 0) - P.yaw);
+          P.yaw += clamp(d, -3.5 * dt, 3.5 * dt);
+          P.sp = 0;
+          P.w = 0;
+          if (Math.abs(d) < 0.2) st.turn = false;
+          break;
+        }
         if (st.ph === 0) {
           gait = { act: A.gallop, v: V.gallop };
           const left = moveTo(st.tgt[0], st.tgt[1], Math.min(1.5 * WPM, 1.2 * V.gallop), dt, 8, true);
@@ -1988,8 +2210,9 @@ async function initNeytan(ctx) {
             play(A.walk, { ts: 0.6 });
           }
         } else if (st.ph === 1) {
-          gait = { act: A.walk, v: V.walk };
-          const left = moveTo(DOOR.xin + 2 - O[0], DOOR.z - O[2], 0.6 * V.walk, dt, 3);
+          const far_ = NAVFIX && Math.hypot(DOOR.xin + 2 - O[0] - P.u, DOOR.z - O[2] - P.v) > 0.35 * WPM;
+          gait = far_ ? { act: A.gallop, v: V.gallop } : { act: A.walk, v: V.walk };
+          const left = moveTo(DOOR.xin + 2 - O[0], DOOR.z - O[2], far_ ? Math.min(0.6 * WPM, 1.2 * V.gallop) : 0.6 * V.walk, dt, far_ ? 4.5 : 3);
           if (left < 0.15 * WPM && P.sp < 0.3 * WPM) {
             st.ph = 2;
             st.t2 = 0;
@@ -2010,7 +2233,7 @@ async function initNeytan(ctx) {
           }
         } else if (st.ph === 3) {
           gait = { act: A.walk, v: V.walk };
-          const left = moveTo(DOOR.xin - 1.6 - O[0], DOOR.z - O[2], 0.6 * V.walk, dt, 3, true);
+          const left = moveTo(DOOR.xin - 1.6 - O[0], DOOR.z - O[2], NAVFIX ? Math.min(0.75 * WPM, 2 * V.walk) : 0.6 * V.walk, dt, 3, true);
           if (O[0] + P.u < DOOR.xin - 1.6 - 0.1) {
             st.ph = 4;
             st.t2 = 0;
@@ -2029,7 +2252,7 @@ async function initNeytan(ctx) {
           }
         } else if (st.ph === 5) {
           gait = { act: A.walk, v: V.walk };
-          const left = moveTo(DOOR.xout - O[0], DOOR.z - O[2], 0.7 * V.walk, dt, 3, true);
+          const left = moveTo(DOOR.xout - O[0], DOOR.z - O[2], NAVFIX ? Math.min(0.75 * WPM, 2 * V.walk) : 0.7 * V.walk, dt, 3, true);
           if (O[0] + P.u < DOOR.xcl - 0.7) {
             root.visible = false;
             S.out = true;
@@ -2191,7 +2414,7 @@ async function initNeytan(ctx) {
       }
       const now_ = performance.now();
       S.dC = dC;
-      if (dC < 0.9 && !/^(sit|lie|nin|nout|out|shake|dive|jump|come|dcome|dkick|hopA|hopJ|hopS|hopD)$/.test(st.name) && now_ - (S.seatT || 0) > 1e4) {
+      if (dC < 0.9 && !(NAVFIX && (st.name === "zoom" || st.run)) && !/^(sit|lie|nin|nout|out|shake|dive|jump|come|dcome|dkick|hopA|hopJ|hopS|hopD)$/.test(st.name) && now_ - (S.seatT || 0) > 1e4) {
         S.seatT = now_;
         enter("sit");
       } else if (!S.selfT) S.selfT = now_ + rnd(45e3, 8e4);
@@ -2243,6 +2466,11 @@ async function initNeytan(ctx) {
       applyPose(sitK, lieK);
     }
     holder.position.y = -(CFG.sit.drop * sitK + CFG.lie.drop * lieK) * sc;
+    if (NAVFIX) {
+      proc.rotation.set(0, 0, 0);
+      proc.position.set(0, 0, 0);
+      fxApply();
+    }
     if (LEGS.length && kk < 0.05) {
       try {
         legIK(dt);
@@ -2600,11 +2828,11 @@ async function initNeytan(ctx) {
     }
     return { acc: [...acc], vis: [...VIS.keys()].filter((q) => VIS.get(q) > 0.05), cs: 0.5 * MW, key: [...acc].slice(0, 3) };
   }, vkeyXZ: vkey, come: (nick) => {
-    if (performance.now() - (S.kickAt || -1e9) < 2500 || /^n(out|in)$/.test(st.name)) return;
+    if (graced() || st.name === "nin") return;
     S.cmdBy = String(nick || "").slice(0, 24);
     if (S.out) enter("nin");
-    else enter("come");
-  }, sit: () => enter("sit"), run: () => enter("zoom"), shake: () => enter("shake"), dive: () => enter("dive"), SM, GR, call: () => S.call(), kick: () => S.kick(), door: () => S.DV, CFG, root, state: () => st.name, cmd: neytanCmd, force: (n) => enter(n), P, S, st, aim: (o) => {
+    else if (!S.back()) enter("come");
+  }, sit: ext("sit"), run: ext("zoom"), shake: ext("shake"), dive: ext("dive"), SM, GR, call: () => S.call(), kick: () => S.kick(), door: () => S.DV, CFG, root, state: () => st.name, cmd: neytanCmd, force: (n) => enter(n), P, S, st, aim: (o) => {
     const t = (st.name === "come" || st.name === "jump") && st.tgt ? st.tgt : [P.u, P.v];
     return toW(t[0], t[1], o);
   }, place: (u, v, yaw) => {

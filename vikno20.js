@@ -49,11 +49,18 @@ async function initVikno20(ctx) {
       void main(){ vec3 V = normalize(cameraPosition - vW); float f = pow(1.0 - abs(dot(normalize(vN), V)), 3.0);
         float dg = vUv.x * 0.8 + vUv.y * 0.6; float streak = smoothstep(0.0, 0.05, dg - 0.55) * (1.0 - smoothstep(0.08, 0.16, dg - 0.55)) + 0.5 * smoothstep(0.0, 0.04, dg - 0.85) * (1.0 - smoothstep(0.05, 0.1, dg - 0.85));
         float nz = vn(vUv * vec2(60.0, 80.0)) * 0.6 + vn(vUv * vec2(18.0, 24.0)) * 0.4;
-        float ed = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y)); float frost = uFrost * (1.0 - smoothstep(0.0, 0.16 + 0.1 * nz, ed + (nz - 0.5) * 0.08));
-        float a = 0.008 + 0.05 * f + 0.08 * streak + 0.01 * nz + frost * (0.35 + 0.5 * nz); /* svitlo19.12: без туману; лише тонкий відблиск, іній по краях і лише за снігу */ /* матове скло: легке розсіювання + іній по краях */
+        /* vikno_sklo 21.12: скриптований іній/сніг на склі від рівня (uFrost = k*0.8, k 0..1): краї вужчі, низ товстіший (намерзло й сповзло); детерміновано, не «живе» */
+        float k = clamp(uFrost / 0.8, 0.0, 1.0); float wS = 0.02 + 0.09 * k, wB = 0.05 + 0.26 * k, wT = 0.015 + 0.06 * k;
+        float dd = min(min(min(vUv.x, 1.0 - vUv.x) / wS, (1.0 - vUv.y) / wT), vUv.y / wB);
+        float rough = vn(vUv * vec2(9.0, 11.0)) * 0.6 + nz * 0.4;
+        float cov = (1.0 - smoothstep(0.55, 1.0, dd + (rough - 0.5) * 0.9)) * step(0.001, k);
+        float cry = 0.55 + 0.45 * vn(vUv * vec2(95.0, 120.0)) * (0.6 + 0.4 * vn(vUv * vec2(31.0, 38.0)));
+        float ice = cov * cry; float film = k * k * 0.07 * (0.6 + 0.4 * nz); /* ледь помітна матова плівка на всій шибці за сильного снігу */
+        float frost = clamp(ice + film * 0.5, 0.0, 1.0);
+        float a = 0.008 + 0.05 * f + 0.08 * streak + 0.01 * nz + ice * 0.8 + film; /* svitlo19.12: без туману; тонкий відблиск, іній і сніг по краях і низу лише за снігу */
         vec2 g = vUv * vec2(26.0, 30.0); vec2 cl = floor(g); float hh = h21(cl), on = step(h21(cl + 7.0), uSnow * 0.35); float age = fract(uT * 0.008 * (0.4 + uSnow) + hh);
         float life = on * smoothstep(0.0, 0.03, age) * (1.0 - smoothstep(0.35, 1.0, age)); float fl = life * smoothstep(0.24, 0.08, length(fract(g) - 0.3 - 0.4 * h21(cl + 3.0))); /* сніжинки налипли на скло й повільно тануть */
-        a += fl * 0.7; vec3 col = mix(vec3(0.86, 0.93, 1.0), vec3(1.0), clamp(frost + fl, 0.0, 1.0)) * uK * uK; gl_FragColor = vec4(col, min(a, 0.95) * mix(0.18, 1.0, uK)); }`
+        a += fl * 0.7; vec3 col = mix(vec3(0.86, 0.93, 1.0), mix(vec3(0.80, 0.87, 0.95), vec3(0.98, 1.0, 1.0), cry), clamp(frost + fl, 0.0, 1.0)) * uK * uK; gl_FragColor = vec4(col, min(a, 0.95) * mix(0.18 + 0.32 * k, 1.0, uK)); }`
     /* svitlo19.12: вночі скло не молочне (колір ×uK², прозоріше) */
   });
   const matGl = glMat;
@@ -171,6 +178,25 @@ async function initVikno20(ctx) {
     add(parent, bx(s1 - gs, s1, t0, t1, da, db), pv, matK);
   };
   gasket(root, sx, SPLIT - sx / 2, ty, 1 - ty, null);
+  const sillGeo = new THREE.BoxGeometry(W * 0.99, 1, 0.19, 96, 1, 6);
+  sillGeo.translate(0, 0.5, 0);
+  {
+    const pa = sillGeo.attributes.position, hw = W * 0.99 / 2;
+    for (let i = 0; i < pa.count; i++) {
+      if (pa.getY(i) < 0.99) continue;
+      const u2 = pa.getX(i) / hw, zz = pa.getZ(i) / 0.095;
+      const n2 = 0.55 + 0.18 * Math.sin(u2 * 7.3 + 1.1) + 0.12 * Math.sin(u2 * 17.9 + 0.4) + 0.07 * Math.sin(u2 * 41 + 2.3);
+      const edge = 0.35 * Math.pow(Math.abs(u2), 6), back = 0.25 * Math.max(0, -zz), front = 1 - 0.55 * Math.max(0, zz) * Math.max(0, zz);
+      pa.setY(i, Math.max(0.15, (n2 + edge + back) * front));
+    }
+    pa.needsUpdate = true;
+    sillGeo.computeVertexNormals();
+  }
+  const sillSnow = new THREE.Mesh(sillGeo, new THREE.MeshBasicMaterial({ color: 15660287, toneMapped: false }));
+  sillSnow.name = "Snig_pidvikonnia";
+  sillSnow.position.copy(Q(0.5, ty, -1.09));
+  sillSnow.visible = false;
+  root.add(sillSnow);
   const sL = SPLIT + sx / 2, sR = 1 - sx, tB = ty, tT = 1 - ty;
   const pivot = Q(sR, 0.5, DF);
   const leaf = new THREE.Group();
@@ -754,7 +780,7 @@ async function initVikno20(ctx) {
       const old = /^(Rama_|Imposts|Stulka_|Sklo_|Pidvikonnia)/;
       const kill = [];
       root.traverse((o) => {
-        if (o.isMesh && (old.test(o.name) || o.material === matK)) kill.push(o);
+        if (o.isMesh && o.material !== matGl && (old.test(o.name) || o.material === matK)) kill.push(o);
       });
       kill.forEach((o) => {
         o.visible = false;
@@ -837,6 +863,8 @@ async function initVikno20(ctx) {
     vertexShader: "varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
     fragmentShader: `uniform sampler2D map, mapD; uniform float uNight, uDeep, uT, uAz, uHasD, uExpN; uniform vec3 uPC, uFl; varying vec3 vW;
       float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      /* vikno_sklo 21.12: м'яка розфокусація зовнішнього світу (крізь скло й сніг): mip-зсув + 4 відводи, без втрат fps */
+      vec3 sB(sampler2D t, vec2 uv){ vec2 e = vec2(0.0008, 0.0013); return (texture2D(t, uv, 1.2).rgb * 2.0 + texture2D(t, uv + vec2(e.x, 0.0), 1.2).rgb + texture2D(t, uv - vec2(e.x, 0.0), 1.2).rgb + texture2D(t, uv + vec2(0.0, e.y), 1.2).rgb + texture2D(t, uv - vec2(0.0, e.y), 1.2).rgb) / 6.0; }
       void main(){ vec3 d = normalize(vW - cameraPosition); float h = clamp(d.y, -0.3, 1.0);
         vec3 hor = vec3(0.13, 0.12, 0.22), mid = vec3(0.03, 0.06, 0.17), top = vec3(0.01, 0.02, 0.07);
         vec3 c = mix(hor, mid, smoothstep(-0.05, 0.28, h)); c = mix(c, top, smoothstep(0.25, 1.0, h)); c *= mix(1.0, 0.45, uNight);
@@ -847,10 +875,10 @@ async function initVikno20(ctx) {
           vec2 o2 = cameraPosition.xz - uPC.xz; float A = max(dot(d.xz, d.xz), 1e-6), B = dot(o2, d.xz), C = dot(o2, o2) - uFl.z * uFl.z; float tc = (-B + sqrt(max(B * B - A * C, 0.0))) / A;
           float tg = d.y < -1e-4 ? (uFl.x - cameraPosition.y) / d.y : 1e9; vec3 P = cameraPosition + d * min(tc, tg); q = normalize(P - vec3(uPC.x, uFl.y, uPC.z)); }
         vec2 puv = vec2(fract(uAz + atan(q.z, q.x) / 6.2831853), 0.5 + asin(clamp(q.y, -1.0, 1.0)) / 3.14159265);
-        vec3 p0 = texture2D(map, puv, 0.6).rgb; float lum0 = dot(p0, vec3(0.3, 0.55, 0.15));
+        vec3 p0 = sB(map, puv); float lum0 = dot(p0, vec3(0.3, 0.55, 0.15));
         /* ДЕНЬ: mapD як є (без балансу насиченості), плече яскравості; нема mapD — стара логіка з балансом снігу */
         vec3 pdS = p0; float lumD = lum0;
-        if (uHasD > 0.5) { pdS = texture2D(mapD, puv, 0.6).rgb; lumD = dot(pdS, vec3(0.3, 0.55, 0.15)); }
+        if (uHasD > 0.5) { pdS = sB(mapD, puv); lumD = dot(pdS, vec3(0.3, 0.55, 0.15)); }
         else { float sat0 = (max(p0.r, max(p0.g, p0.b)) - min(p0.r, min(p0.g, p0.b))) / max(max(p0.r, max(p0.g, p0.b)), 0.02); float wN = 1.0 - smoothstep(0.25, 0.45, sat0); pdS = p0 * mix(vec3(1.0), vec3(0.93, 1.0, 1.13) + vec3(0.0, 0.0, 0.05 * (1.0 - lum0)), wN); }
         vec3 pd = pdS; pd = mix(pd, vec3(0.70) + 0.16 * (1.0 - exp(-(pd - 0.70) / 0.16)), step(vec3(0.70), pd));
         /* НІЧ/ВЕЧІР: те саме нічне фото, експозиція вниз у лінійному просторі (вечір ×1.6 світліше), контраст, теплі вогні лишаються, бірюзовий екран приглушено, без синьої заливки й імли */
@@ -862,7 +890,7 @@ async function initVikno20(ctx) {
         float skyMn = smoothstep(0.0, 0.1, q.y) * (1.0 - smoothstep(0.03, 0.2, lum0)) * (1.0 - uDeep);
         float skyM = mix(skyMd, skyMn, uNight);
         c = mix(p, c, skyM);
-        c = mix(c, vec3(0.8, 0.85, 0.9) * (1.0 - uNight * 0.6), 0.07 * exp(-abs(q.y) * 12.0) * (1.0 - uNight * uDeep)); /* серпанок лише біля горизонту, вночі без нього */
+        c = mix(c, vec3(0.8, 0.85, 0.9) * (1.0 - uNight * 0.6), 0.07 * exp(-abs(q.y) * 12.0) * (1.0 - uNight * uDeep)); c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))) * 0.94 + 0.04, 0.12); /* трохи нижчий контраст і насиченість: далеко, крізь скло */ /* серпанок лише біля горизонту, вночі без нього */
         gl_FragColor = vec4(c, 1.0); }`,
     side: THREE.DoubleSide,
     toneMapped: false,
@@ -945,9 +973,9 @@ async function initVikno20(ctx) {
       (window.__chatHooks = window.__chatHooks || []).push((login, text, tags, isMod) => {
         try {
           const tx = String(text || "").trim().toLowerCase();
-          if (/^!салют/.test(tx)) {
+          if (/^!салют(\s|$)/.test(tx)) {
             if (FW) fire(!!isMod);
-          } else if (/^!трамвай/.test(tx) && /[?&]tram=1/.test(location.search)) tram();
+          } else if (/^!трамвай(\s|$)/.test(tx) && /[?&]tram=1/.test(location.search)) tram();
         } catch (e) {
         }
       });
@@ -1266,6 +1294,9 @@ async function initVikno20(ctx) {
       glMat.uniforms.uSnow.value = snowK;
       glMat.uniforms.uFrost.value = snowK * 0.8;
       glMat.uniforms.uT.value = nowT / 1e3;
+      sillSnow.visible = snowK > 0.02;
+      sillSnow.scale.y = 0.02 + 0.3 * snowK;
+      sillSnow.material.color.setRGB(0.93, 0.96, 1).multiply(mRGB);
     }
     if (Math.abs(openTo - openP) > 1e-4) {
       const st2 = openDur > 0 ? dtS / openDur : 1;

@@ -5,10 +5,33 @@ const pick = (a) => a[Math.random() * a.length | 0];
 const S = window.__chatStub = window.__chatStub || { on: false, n: 0 };
 let tm = 0, last = "";
 function say() {
-  let t; do t = pick(TX); while (t === last); last = t;
+  let t;
+  do
+    t = pick(TX);
+  while (t === last);
+  last = t;
   const i = Math.random() * NICK.length | 0;
   const tg = { "display-name": NICK[i], color: COL[i % COL.length], badges: i % 3 ? "" : "subscriber/" + (1 + i) };
-  try { if (window.__addMsg) { window.__addMsg(NICK[i], t, tg); S.n++; } } catch (e) { console.warn("chat_zaglushka", e); }
+  try {
+    if (window.__addMsg) {
+      window.__addMsg(NICK[i], t, tg);
+      S.n++;
+    }
+  } catch (e) {
+    console.warn("chat_zaglushka", e);
+  }
 }
-function step() { if (!S.on) return; say(); tm = setTimeout(step, 1500 + Math.random() * 2500); }
-export function toggle(v) { S.on = v === undefined ? !S.on : !!v; clearTimeout(tm); if (S.on) step(); return S.on; }
+function step() {
+  if (!S.on) return;
+  say();
+  tm = setTimeout(step, 1500 + Math.random() * 2500);
+}
+function toggle(v) {
+  S.on = v === void 0 ? !S.on : !!v;
+  clearTimeout(tm);
+  if (S.on) step();
+  return S.on;
+}
+export {
+  toggle
+};

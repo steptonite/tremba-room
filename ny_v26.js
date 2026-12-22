@@ -762,7 +762,20 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     fragmentShader: `varying float vM; void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; gl_FragColor = vec4(vM * exp(-dot(q, q) * 3.0) / 6.41, 0.0, 0.0, 1.0); }`
   });
   const RECU = { value: new THREE.Color(1, 1, 1), sp: null, n: 0 };
+  function occFix() {
+    if (qs.get("s4fix") === "0") return;
+    if (!BL.nOcc) {
+      if ((BL.nOccN = (BL.nOccN || 0) + 1) % 30 !== 1) return;
+      BL.nOcc = scene.getObjectByName("neytanOcc");
+      if (!BL.nOcc) return;
+      BL.nOcc.renderOrder = 0;
+    }
+    if (qs.get("s3fix") === "0") {
+      for (const c of BL.nOcc.children) if (c.name.startsWith("neytanOcc_")) c.visible = false;
+    }
+  }
   function updRec() {
+    occFix();
     try {
       if (!RECU.sp) {
         if ((RECU.n = RECU.n + 1) % 60 === 1) scene.traverse((o) => {
@@ -771,6 +784,16 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
       }
       if (RECU.sp) RECU.value.copy(RECU.sp.recolor);
       U.uRec.value.copy(RECU.value);
+      const P = BL.paint;
+      if (P && P.lt) {
+        const v = [U.uLight.value, RECU.value.r, RECU.value.g, RECU.value.b];
+        if (v.some((x, k) => Math.abs(x - P.lt[k].value) > 4e-3)) {
+          v.forEach((x, k) => {
+            P.lt[k].value = x;
+          });
+          P.sp.updateVersion();
+        }
+      }
     } catch (e) {
     }
   }
@@ -789,7 +812,7 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     fragmentShader: `precision highp float; uniform sampler2D tState, tStat, tMask; uniform float uN, uCs; uniform vec2 uSO; uniform vec4 uDoor;
       float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vnz(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + vec2(1, 1)), f.x), f.y); }
-      void main(){ ivec2 c = ivec2(gl_FragCoord.xy); vec4 st = texelFetch(tStat, c, 0); float s0 = texelFetch(tState, c, 0).r; vec4 mk = texelFetch(tMask, c, 0); float ed = smoothstep(0.0, 1.0, mk.g) * mk.r * step(0.5, st.g) * (st.r > 0.3 ? 0.0 : 1.0); { vec2 wd = uSO + (vec2(c) + 0.5) * uCs; float dz = max(max(uDoor.y - uDoor.w - wd.y, wd.y - uDoor.z - uDoor.w), 0.0); float dd = wd.x < uDoor.x ? -10.0 : length(vec2(wd.x - uDoor.x, dz)) + (vnz(wd * 0.7) - 0.5) * 1.0; float zin = 1.0 - smoothstep(0.0, 1.0, max(max(uDoor.y - wd.y, wd.y - uDoor.z), 0.0)); float dm = mix(1.0, smoothstep(-5.0, -3.0, wd.x), zin); /* snih46: згасання лише x<-3, ямка біля порога (x -2.6..-1.2) прибрана */ /* snih44f: біля отвору основний шар плавно опускається під коридорний меш (за висотою) */ s0 *= dm; ed *= dm; } /* snih44c: шар (товщина й покриття) плавно до 0 на лінії порога, хвиляста межа, без сходинок */ float cap = (mk.g * 4.0 + 0.5) * uCs * 1.19; /* кут укосу <=50° від межі */ gl_FragColor = vec4(min(s0 * ed, cap), ed, 0.0, 1.0); }`
+      void main(){ ivec2 c = ivec2(gl_FragCoord.xy); vec4 st = texelFetch(tStat, c, 0); float s0 = texelFetch(tState, c, 0).r; vec4 mk = texelFetch(tMask, c, 0); float ed = smoothstep(0.0, 1.0, mk.g) * mk.r * step(0.5, st.g) * (st.r > 0.3 ? 0.0 : 1.0); { vec2 wd = uSO + (vec2(c) + 0.5) * uCs; float dz = max(max(uDoor.y - uDoor.w - wd.y, wd.y - uDoor.z - uDoor.w), 0.0); float dd = wd.x < uDoor.x ? -10.0 : length(vec2(wd.x - uDoor.x, dz)) + (vnz(wd * 0.7) - 0.5) * 1.0; float zin = 1.0 - smoothstep(0.0, 1.0, max(max(uDoor.y - wd.y, wd.y - uDoor.z), 0.0)); float dm = mix(1.0, smoothstep(-5.0, -3.0, wd.x), zin * ${qs.get("korold") === "1" || qs.get("kor_dm") === "1" ? "1.0" : "0.0"}); /* 21.12: гасити шар на порозі лише зі старою плитою (?korold=1); було !== "0", тобто за замовчуванням плити нема, а сніг у смузі дверей x<-3 гас до 0 = діри в коридорі. ?kor_dm=1 — як було */ /* snih46: згасання лише x<-3, ямка біля порога (x -2.6..-1.2) прибрана */ /* snih44f: біля отвору основний шар плавно опускається під коридорний меш (за висотою) */ s0 *= dm; ed *= dm; } /* snih44c: шар (товщина й покриття) плавно до 0 на лінії порога, хвиляста межа, без сходинок */ float cap = (mk.g * 4.0 + 0.5) * uCs * 1.19; /* кут укосу <=50° від межі */ gl_FragColor = vec4(min(s0 * ed, cap), ed, 0.0, 1.0); }`
   });
   const blBlurMat = new THREE.ShaderMaterial({
     uniforms: { tIn: { value: null }, uN: { value: 256 } },
@@ -809,18 +832,21 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
       void main(){ ivec2 c = clk(ivec2(floor((position.xz - uSO) / uCs))), c2 = clk(ivec2(floor((aNb - uSO) / uCs))); float t1 = texelFetch(tTh, c, 0).r, t2 = texelFetch(tTh, c2, 0).r; vTv = t1; vTn = t2;
         vW = vec3(position.x, aSk > 0.5 ? position.y + 0.005 : position.y + t1 + 0.012, position.z); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
     fragmentShader: `uniform sampler2D tLight; uniform float uLumRef, uN, uCs; uniform vec2 uSO; uniform vec3 uRec; varying float vTv, vTn; varying vec3 vW;
-      void main(){ float cm = ${CMU.toFixed(4)}; if (min(vTv, vTn) > 10.0 * cm || max(vTv, vTn) < 6.0 * cm) discard; float a = smoothstep(6.0 * cm, 10.0 * cm, vTv) * 0.98; if (a < 0.01) discard;
+      ${qs.get("s3fix") === "0" ? "" : "bool kDs(vec3 w, vec3 c){ vec2 a = w.xz - vec2(-4.62, 10.95), b = c.xz - vec2(-4.62, 10.95), n = vec2(-0.9856, 0.169); float sw = dot(a, n), sc = dot(b, n); if (sw < 0.0) return true; if (sc > 0.0) return dot(b, vec2(0.169, 0.9856)) > -3.0 || dot(a, vec2(0.169, 0.9856)) < -3.0; float k = sc / (sc - sw), u = dot(mix(b, a, k), vec2(0.169, 0.9856)); return u > 0.0 && u < 5.02 && mix(c.y, w.y, k) < 3.0; } "}
+      void main(){ ${qs.get("s3fix") === "0" ? "" : "if (vW.x < -3.0 && !kDs(vW, cameraPosition)) discard; "}float cm = ${CMU.toFixed(4)}; if (min(vTv, vTn) > 10.0 * cm || max(vTv, vTn) < 6.0 * cm) discard; float a = smoothstep(6.0 * cm, 10.0 * cm, vTv) * 0.98; if (a < 0.01) discard;
         vec3 Lc = texture2D(tLight, (vW.xz - uSO) / (uCs * uN)).rgb; float ll = max(dot(Lc, vec3(0.2126, 0.7152, 0.0722)), 0.02); vec3 col = vec3(0.66, 0.70, 0.76) * clamp(ll / uLumRef, 0.45, 1.15) * uRec * 0.9; gl_FragColor = vec4(min(col, vec3(0.92)), a); }`
   });
   const blMeshMat = new THREE.ShaderMaterial({
-    uniforms: { tState: { value: null }, tStat: { value: null }, tMask: MASKU, tTh: THU, uN: { value: 256 }, uCs: { value: 1 }, uSO: { value: new THREE.Vector2() }, uLight: U.uLight, uBury: { value: 0 }, tLight: { value: null }, uLumRef: { value: 0.41 }, uRec: RECU, uFY: { value: 0 }, tFurn: { value: null }, tFurnC: { value: null }, tFurn8: { value: null }, tFurn16: { value: null }, uFM: { value: new THREE.Vector4(1, 1, 1, 1) }, uFA: { value: new THREE.Vector4(0, 0, 1, 0) }, uFN: { value: new THREE.Vector4(1, 1, 1, 1) } },
+    uniforms: { tState: { value: null }, uCY: { value: 0 }, uLift: { value: 0 }, tStat: { value: null }, tMask: MASKU, tTh: THU, tPid: { value: null }, uPidOn: { value: 0 }, uN: { value: 256 }, uCs: { value: 1 }, uSO: { value: new THREE.Vector2() }, uLight: U.uLight, uBury: { value: 0 }, tLight: { value: null }, uLumRef: { value: 0.41 }, uRec: RECU, uFY: { value: 0 }, tFurn: { value: null }, tFurnC: { value: null }, tFurn8: { value: null }, tFurn16: { value: null }, uFM: { value: new THREE.Vector4(1, 1, 1, 1) }, uFA: { value: new THREE.Vector4(0, 0, 1, 0) }, uFN: { value: new THREE.Vector4(1, 1, 1, 1) } },
     transparent: true,
     depthWrite: true,
     depthTest: true,
     side: THREE.DoubleSide,
-    vertexShader: `uniform sampler2D tState, tStat, tMask, tTh, tFurn, tFurnC, tFurn8, tFurn16; uniform vec4 uFA, uFN, uFM; uniform float uN, uCs, uFY; uniform vec2 uSO; varying vec3 vN, vW; varying float vT, vLap, vEd, vH, vHide, vContact; vec3 fcp, fdir;
+    vertexShader: `uniform sampler2D tState, tStat, tMask, tTh, tPid, tFurn, tFurnC, tFurn8, tFurn16; uniform float uPidOn; uniform vec4 uFA, uFN, uFM; uniform float uN, uCs, uFY, uCY, uLift; uniform vec2 uSO; varying vec3 vN, vW; varying float vT, vLap, vEd, vH, vHide, vContact; vec3 fcp, fdir;
       ${COVF}
       ivec2 cl(ivec2 c){ return clamp(c, ivec2(0), ivec2(int(uN) - 1)); }
+      /* v65 22.12: біля столу товщина з поля шару під столом (r висота, g заповнення, b тінь, a вага) - обидва меші мають ту саму поверхню */
+      vec4 thA(ivec2 c){ c = cl(c); vec4 t = texelFetch(tTh, c, 0); if (uPidOn > 0.5){ vec4 q = texelFetch(tPid, c, 0); t.rg = mix(t.rg, q.rg, q.a); } return t; }
       float fH(vec3 p){ ivec2 c = ivec2(floor((p.xz - uFA.xy) / uFA.z)); if (c.x < 0 || c.y < 0 || c.x >= int(uFN.x) || c.y >= int(uFN.y)) return 0.0; return texelFetch(tFurn, c, 0).r; }
       float fHC(sampler2D t, vec3 p, float B, float nx, float nz){ ivec2 c = ivec2(floor((p.xz - uFA.xy) / (uFA.z * B))); if (c.x < 0 || c.y < 0 || c.x >= int(nx) || c.y >= int(nz)) return 0.0; return texelFetch(t, c, 0).r; }
       bool fSus(vec3 pa, vec3 pb, float ha, float hb){ float hm = max(ha, hb); return hm > 0.3 && hm > min(pa.y, pb.y) - uFY; }
@@ -846,7 +872,7 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
         float tl = tAt(c + ivec2(-2, 0), H0, T0), tr = tAt(c + ivec2(2, 0), H0, T0), td = tAt(c + ivec2(0, -2), H0, T0), tu = tAt(c + ivec2(0, 2), H0, T0);
         vN = normalize(vec3(-1.8 * (tr - tl) / (4.0 * uCs), 1.0, -1.8 * (tu - td) / (4.0 * uCs)));
         float la = 0.0, lw = 0.0; for (int k = 0; k < 4; k++){ ivec2 o = (k == 0 ? ivec2(3, 0) : k == 1 ? ivec2(-3, 0) : k == 2 ? ivec2(0, 3) : ivec2(0, -3)); float v = ok1(c + o, H0); if (v >= 0.0){ la += v; lw += 1.0; } }
-        vLap = lw > 0.0 ? la / lw - sm : 0.0; float ed = smoothstep(0.0, 1.0, texelFetch(tStat, cl(c), 0).b) * ${PAINT ? "texelFetch(tMask, cl(c), 0).r * " : ""}${PAINT ? "smoothstep(0.30, 0.65, covAt(c, H0, " + (6 * CMU).toFixed(4) + ", 1))" : "1.0"} * smoothstep(0.30, 0.65, covAt(c, H0, ${(0.1 * CMU).toFixed(4)}, 1)) * (s0 > ${(0.5 * CMU).toFixed(4)} ? 1.0 : smoothstep(0.0, 0.30, covAt(c, H0, ${(0.5 * CMU).toFixed(4)}, 3))); sm *= ed; /* snih34: пил лише поруч (<=4 клітинок) з основним шаром */ vEd = ed; vT = sm; vH = H0; ${PAINT ? "{ vec4 tv = texelFetch(tTh, cl(c), 0); sm = tv.r; vEd = tv.g; vT = sm; float t_l = texelFetch(tTh, cl(c + ivec2(-2, 0)), 0).r, t_r = texelFetch(tTh, cl(c + ivec2(2, 0)), 0).r, t_d = texelFetch(tTh, cl(c + ivec2(0, -2)), 0).r, t_u = texelFetch(tTh, cl(c + ivec2(0, 2)), 0).r; vN = normalize(vec3(-1.8 * (t_r - t_l) / (4.0 * uCs), 1.0, -1.8 * (t_u - t_d) / (4.0 * uCs))); }" : ""} /* snih33: край гладко до 0 за 2-3 клітинки */ /* snih21: товщина 0 на шві (межа/стрибок H), висота = власна H клітинки */ vW = vec3(position.x, position.y + sm + 0.012, position.z); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); vec3 fwp = vec3(position.x, position.y + sm + 0.012, position.z); vHide = furnHide(fwp) ? 1.0 : 0.0; /* snih44c: марш у вершині (65k вершин замість ~1М фрагментів) */ { float cn = 0.0; cn += fH(fwp) > 0.3 ? 1.0 : 0.0; cn += fH(fwp + vec3(0.3, 0.0, 0.0)) > 0.3 ? 1.0 : 0.0; cn += fH(fwp - vec3(0.3, 0.0, 0.0)) > 0.3 ? 1.0 : 0.0; cn += fH(fwp + vec3(0.0, 0.0, 0.3)) > 0.3 ? 1.0 : 0.0; cn += fH(fwp - vec3(0.0, 0.0, 0.3)) > 0.3 ? 1.0 : 0.0; vContact = cn * 0.2; } }`,
+        vLap = lw > 0.0 ? la / lw - sm : 0.0; float ed = smoothstep(0.0, 1.0, texelFetch(tStat, cl(c), 0).b) * ${PAINT ? "texelFetch(tMask, cl(c), 0).r * " : ""}${PAINT ? "smoothstep(0.30, 0.65, covAt(c, H0, " + (6 * CMU).toFixed(4) + ", 1))" : "1.0"} * smoothstep(0.30, 0.65, covAt(c, H0, ${(0.1 * CMU).toFixed(4)}, 1)) * (s0 > ${(0.5 * CMU).toFixed(4)} ? 1.0 : smoothstep(0.0, 0.30, covAt(c, H0, ${(0.5 * CMU).toFixed(4)}, 3))); sm *= ed; /* snih34: пил лише поруч (<=4 клітинок) з основним шаром */ vEd = ed; vT = sm; vH = H0; ${PAINT ? "{ vec4 tv = thA(c); sm = tv.r; vEd = tv.g; vT = sm; float t_l = thA(c + ivec2(-2, 0)).r, t_r = thA(c + ivec2(2, 0)).r, t_d = thA(c + ivec2(0, -2)).r, t_u = thA(c + ivec2(0, 2)).r; vN = normalize(vec3(-1.8 * (t_r - t_l) / (4.0 * uCs), 1.0, -1.8 * (t_u - t_d) / (4.0 * uCs))); }" : ""} /* kortr 21.12: у коридорі/прорізі (x<-3) товщина не вище шару коридору (0.32): ізольовані клітинки з пилом/накопиченням давали «вітрила» над підлогою; ?kor_cap=0 вимикає */ if (${qs.get("kor_fix") === "0" ? "position.x < -0.5" : "dot(position.xz - vec2(-4.62, 10.95), vec2(-0.9856, 0.169)) > 0.12"} && ${qs.get("kor_fix") === "0" ? "position.z > 10.2 && position.z < 17.0" : "dot(position.xz - vec2(-4.62, 10.95), vec2(0.169, 0.9856)) > -0.9"} && ${qs.get("kor_cap") !== "0" ? "true" : "false"}){ float kcp = ${qs.get("kor_fix") === "0" ? "0.32" : "0.9 + 1.6 * (1.0 - smoothstep(0.12, 1.8, dot(position.xz - vec2(-4.62, 10.95), vec2(-0.9856, 0.169))))"}; sm = min(sm, kcp); vT = min(vT, kcp); } /* kor_fix 21.12 (R2): кеп 0.32 (<порога альфи 7 см) з x<-0.5 прибирав сніг на порозі й 0.7 м кімнати; тепер лише за площиною дверей (sd>0.12, як korCell — сам коридор, поріг/проріз не чіпаємо) і 0.9 (~15 см, видно, без «вітрил»); ?kor_fix=0 — як було */ /* snih33: край гладко до 0 за 2-3 клітинки */ /* snih21: товщина 0 на шві (межа/стрибок H), висота = власна H клітинки */ vec2 lq = position.xz - vec2(-4.62, 10.95); float lsd = dot(lq, vec2(-0.9856, 0.169)), lu = dot(lq, vec2(0.169, 0.9856)); float lift = uLift * smoothstep(0.0, 0.1, lsd) * (1.0 - smoothstep(0.9, 1.6, lsd)) * smoothstep(0.0, 0.2, lu) * (1.0 - smoothstep(4.9, 5.2, lu)); vW = vec3(position.x, position.y + sm + 0.012 + lift - uCY * (1.0 - smoothstep(-5.0, -3.8, position.x))${qs.get("kor_fix") === "0" ? "" : " * step(-0.9, lu) * smoothstep(0.0, 0.4, lsd)"}, position.z); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); vec3 fwp = vec3(position.x, position.y + sm + 0.012, position.z); vHide = furnHide(fwp) ? 1.0 : 0.0; /* snih44c: марш у вершині (65k вершин замість ~1М фрагментів) */ { float cn = 0.0; cn += fH(fwp) > 0.3 ? 1.0 : 0.0; cn += fH(fwp + vec3(0.3, 0.0, 0.0)) > 0.3 ? 1.0 : 0.0; cn += fH(fwp - vec3(0.3, 0.0, 0.0)) > 0.3 ? 1.0 : 0.0; cn += fH(fwp + vec3(0.0, 0.0, 0.3)) > 0.3 ? 1.0 : 0.0; cn += fH(fwp - vec3(0.0, 0.0, 0.3)) > 0.3 ? 1.0 : 0.0; vContact = cn * 0.2; } if (uPidOn > 0.5){ vec4 q = texelFetch(tPid, cl(c), 0); vLap = mix(vLap, 0.35 * q.b, q.a); vContact = mix(vContact, -1.0, q.a); } /* v65: від'ємне = рівне світло біля столу без плям */ }`,
     fragmentShader: `uniform float uLight, uBury, uLumRef, uFY; uniform sampler2D tLight, tStat; uniform vec3 uRec; uniform vec2 uSO; uniform float uN, uCs; varying vec3 vN, vW; varying float vT, vLap, vEd, vH, vHide, vContact;
       float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
@@ -855,7 +881,7 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
         vec3 n = normalize(vN + 0.16 * vec3(vn(vW.xz * 9.0) - 0.5, 0.0, vn(vW.zx * 9.0 + 7.3) - 0.5)); vec3 L = normalize(vec3(0.55, 0.80, 0.12)); vec3 V = normalize(cameraPosition - vW);
         float nl = clamp(dot(n, L), 0.0, 1.0); float ao = 1.0 - 0.45 * smoothstep(0.0, 0.35, vLap);
         vec3 hem = mix(vec3(0.58, 0.67, 0.84), vec3(0.97, 0.98, 1.0), n.y * 0.5 + 0.5);
-        vec3 col = 0.90 * (hem * 0.52 + vec3(1.0, 0.97, 0.92) * nl * 0.50) * ao * clamp(uLight, 0.6, 1.1); { vec3 Lc = texture2D(tLight, (vW.xz - uSO) / (uCs * uN)).rgb; float ll = max(dot(Lc, vec3(0.2126, 0.7152, 0.0722)), 0.02); col *= clamp(ll / uLumRef, mix(0.93, 0.6, vContact), 1.15) * uRec * 0.9; { float nk = 1.0 - smoothstep(0.50, 0.92, dot(vec3(uRec), vec3(0.2126, 0.7152, 0.0722))); col *= mix(vec3(1.0), vec3(1.14, 1.27, 1.50), nk); } /* snih45: увечері й уночі холодний відбитий тон, не бетон */ /* snih44c: тінь лише контактна (<=0.4 од. від меблів) */ /* snih39: лише яскравість */ } /* snih38: колір = альбедо x локальне освітлення зі сплатів x recolor */ col = min(col, vec3(0.92));
+        vec3 col = 0.90 * (hem * 0.52 + vec3(1.0, 0.97, 0.92) * nl * 0.50) * ao * clamp(uLight, 0.6, 1.1); { vec3 Lc = texture2D(tLight, (vW.xz - uSO) / (uCs * uN)).rgb; float ll = max(dot(Lc, vec3(0.2126, 0.7152, 0.0722)), 0.02); col *= mix(clamp(ll / uLumRef, mix(0.93, 0.6, max(vContact, 0.0)), 1.15), 1.0, max(-vContact, 0.0)) * uRec * 0.9; { float nk = 1.0 - smoothstep(0.50, 0.92, dot(vec3(uRec), vec3(0.2126, 0.7152, 0.0722))); col *= mix(vec3(1.0), vec3(1.26), nk); /* 20.12 snigdveri: нейтральна яскравість замість синього тону (збігається зі сплат-фарбою) */ } /* snih45: увечері й уночі холодний відбитий тон, не бетон */ /* snih44c: тінь лише контактна (<=0.4 од. від меблів) */ /* snih39: лише яскравість */ } /* snih38: колір = альбедо x локальне освітлення зі сплатів x recolor */ col = min(col, vec3(0.92));
         vec2 gp = floor(vW.xz * 55.0); float sp = step(0.988, h21(gp)) * pow(max(dot(n, normalize(L + V)), 0.0), 6.0); col += vec3(0.07) * sp * (0.6 + 0.4 * sin(h21(gp + 3.0) * 40.0 + cameraPosition.x * 3.0));
         if (cameraPosition.y < vW.y - 0.02){ float dd = length(vW - cameraPosition); col = vec3(0.70, 0.84, 1.0) * (0.75 + 0.25 * vn(vW.xz * 5.0)) * exp(-dd / 14.0); } /* знизу: світла «стеля» */
         gl_FragColor = vec4(col, a); }`
@@ -864,6 +890,7 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     uniforms: { tState: blMeshMat.uniforms.tState, tStat: blMeshMat.uniforms.tStat, uN: blMeshMat.uniforms.uN, uCs: blMeshMat.uniforms.uCs, uSO: blMeshMat.uniforms.uSO, tMask: MASKU, tTh: THU },
     colorWrite: false,
     depthWrite: true,
+    transparent: true,
     side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: 6,
@@ -875,6 +902,40 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     fragmentShader: `varying float vK, vS; void main(){ if (!gl_FrontFacing || vK < 0.42 || vS < ${((PAINT ? 10 : 0.06) * CMU).toFixed(4)}) discard; gl_FragColor = vec4(0.0); }`
   });
   const KOR = { A: [-5.09, 10.54], B: [-3.01, 16.52], C: [-16.07, 21.07], KY: -9.2, Z0: 11.95, Z1: 15.75, XJ: -3.6 };
+  const KOROLD = qs.get("korold") === "1", KORX = +(qs.get("kor_x") || -15.5);
+  let FLQ = null;
+  fetch("ny/okluder_scene.json?v=" + Date.now()).then((r) => r.ok ? r.json() : null).then((J) => {
+    const f = J && Array.isArray(J.objects) ? J.objects.find((o) => o.role === "floor") : null;
+    if (!f) return;
+    const P = f.pos, T = [];
+    for (let t = 0; t < f.idx.length; t += 3) {
+      const q = [];
+      for (let k = 0; k < 3; k++) {
+        const i = f.idx[t + k] * 3;
+        q.push([P[i], P[i + 2]]);
+      }
+      T.push(q);
+    }
+    FLQ = { T, y: P[1] };
+  }).catch(() => {
+  });
+  const inFL = (x, z) => {
+    if (!FLQ) return false;
+    for (const q of FLQ.T) {
+      const d1 = (x - q[1][0]) * (q[0][1] - q[1][1]) - (q[0][0] - q[1][0]) * (z - q[1][1]), d2 = (x - q[2][0]) * (q[1][1] - q[2][1]) - (q[1][0] - q[2][0]) * (z - q[2][1]), d3 = (x - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (z - q[0][1]);
+      if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) return true;
+    }
+    return false;
+  };
+  const korCell = (x, z) => {
+    const qx = x + 4.62, qz = z - 10.95, u = qx * 0.169 + qz * 0.9856, sd = qx * -0.9856 + qz * 0.169;
+    if (x < KORX) return 0;
+    if (sd > -0.35 && sd < 0.12) return u > 0.22 && u < 5.1 ? 1 : 0;
+    if (sd < 0.12) return 0;
+    if (inFL(x, z)) return 1;
+    const B = KOR.B, C = KOR.C, A = KOR.A, L = Math.hypot(C[0] - B[0], C[1] - B[1]), W = Math.hypot(A[0] - B[0], A[1] - B[1]), dx = (C[0] - B[0]) / L, dz = (C[1] - B[1]) / L, wx = (A[0] - B[0]) / W, wz = (A[1] - B[1]) / W, ac = (x - B[0]) * wx + (z - B[1]) * wz, al = (x - B[0]) * dx + (z - B[1]) * dz;
+    return ac > 0.1 && ac < W - 0.1 && al < L ? 1 : 0;
+  };
   const KORHEAD = `uniform sampler2D tF; uniform vec4 uFO; uniform vec2 uFS; uniform float uFY, uKY, uGr;
     float kh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float kvn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(kh(i), kh(i + vec2(1, 0)), f.x), mix(kh(i + vec2(0, 1)), kh(i + vec2(1, 1)), f.x), f.y); }
@@ -882,8 +943,8 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     float fe(vec2 p){ vec2 q = (p - uFO.xy) / uFO.z - 0.5, f = fract(q); ivec2 c = ivec2(floor(q)); return mix(mix(fet(c), fet(c + ivec2(1, 0)), f.x), mix(fet(c + ivec2(0, 1)), fet(c + ivec2(1, 1)), f.x), f.y); }
     vec2 kus(vec2 p){ vec2 q = p - vec2(-4.62, 10.95); return vec2(dot(q, vec2(0.169, 0.9856)), dot(q, vec2(-0.9856, 0.169))); } /* snih45: площина прорізу за кадрами 19.12: завіса (-4.62,10.95) -> одвірок (-3.72,16.2); u уздовж, s углиб коридору */
     float kin(vec2 p, vec4 kb, vec4 kw){ vec2 u = kus(p); float ds = min(min(u.x - 0.3 * min(u.y, 0.0), 5.33 - u.x), -0.5 - p.x); float ac = dot(p - kb.xy, kw.xy), dr = min(min(ac, kw.w - ac), kw.z - dot(p - kb.xy, kb.zw)); return u.y < 0.12 ? ds : dr; }
-    float ktop(vec2 p, vec4 kb, vec4 kw){ float eF = mix(clamp(fe(p), -0.06, 0.08), uKY - uFY, (1.0 - smoothstep(-6.4, -4.4, p.x))); /* snih45 (19.12): висота = шар кімнати, без «язика» й сходинки */
-      float th = mix(0.74, 0.80, 1.0 - smoothstep(-9.0, -3.5, p.x)) * (1.0 + (kvn(p * 0.55) - 0.5) * 0.22 + (kvn(p * 1.7) - 0.5) * 0.07) * uGr; th -= 1.0 * smoothstep(-2.0, -0.5, p.x) * uGr; th *= smoothstep(0.0, 1.2, kus(p).y); /* snih47: шар коридору плавно з нуля від площини порога, без «обрізаної плити» */ return uFY + eF + max(th, 0.0); }`;
+    float ktop(vec2 p, vec4 kb, vec4 kw){ float eF = mix(0.0, uKY - uFY, (1.0 - smoothstep(-6.4, -4.4, p.x))); /* 20.12 snigdveri: рівна площина підлоги (прихований блокінг), не шум fe() зі сплату */ /* snih45 (19.12): висота = шар кімнати, без «язика» й сходинки */
+      float th = mix(0.74, 0.80, 1.0 - smoothstep(-9.0, -3.5, p.x)) * (1.0 + (kvn(p * 0.55) - 0.5) * 0.22 + (kvn(p * 1.7) - 0.5) * 0.07) * uGr; th -= 1.0 * smoothstep(-2.0, -0.5, p.x) * uGr; th *= smoothstep(0.0, 3.0, kus(p).y); /* snigdveri2: пологий старт від нуля на площині дверей (було 1.2 - стінка-«плита») */ th *= smoothstep(0.0, 0.6, kin(p, kb, kw)); /* 20.12: схил біля стін/косяків замість урізаної плити */ /* snih47: шар коридору плавно з нуля від площини порога, без «обрізаної плити» */ return uFY + eF + max(th, 0.0); }`;
   function korInit() {
     if (BL.kor) return;
     const A = KOR.A, B = KOR.B, C = KOR.C, L = Math.hypot(C[0] - B[0], C[1] - B[1]), W = Math.hypot(A[0] - B[0], A[1] - B[1]), d = [(C[0] - B[0]) / L, (C[1] - B[1]) / L], w = [(A[0] - B[0]) / W, (A[1] - B[1]) / W];
@@ -987,14 +1048,24 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     const vs = `${KORHEAD} uniform vec4 uKB, uKW; uniform float uNt; varying vec3 vN, vW; varying float vT, vLap, vEd, vH, vHide, vContact, vDk;
       void main(){ vec2 p = position.xz; float e = 0.12, tc = ktop(p, uKB, uKW), tx = ktop(p + vec2(e, 0.0), uKB, uKW) - ktop(p - vec2(e, 0.0), uKB, uKW), tz = ktop(p + vec2(0.0, e), uKB, uKW) - ktop(p - vec2(0.0, e), uKB, uKW);
         float lp = (ktop(p + vec2(0.3, 0.0), uKB, uKW) + ktop(p - vec2(0.3, 0.0), uKB, uKW) + ktop(p + vec2(0.0, 0.3), uKB, uKW) + ktop(p - vec2(0.0, 0.3), uKB, uKW)) * 0.25 - tc;
-        vN = normalize(vec3(-tx / (2.0 * e), 1.0, -tz / (2.0 * e))); vLap = lp; vT = 1.0 * smoothstep(-0.03, 0.12, kin(p, uKB, uKW)) * step(0.05, uGr); vEd = 1.0; vH = 0.0; vHide = 0.0; vContact = 0.0; vW = vec3(p.x, tc + 0.02, p.y);
+        vN = normalize(vec3(-tx / (2.0 * e), 1.0, -tz / (2.0 * e))); vLap = lp; vT = 1.0 * smoothstep(-0.03, 0.12, kin(p, uKB, uKW)) * step(0.05, uGr) * smoothstep(0.02, 0.45, kus(p).y); /* snigdveri2 20.12: шар коридору починається від площини дверей, у кімнаті (x -3.6..-0.5) окремої плити нема - там лише сніг кімнати */ /* 20.12: спроба ховати тонкий шар (smoothstep по товщині) відкотила: лишає голу смугу підлоги перед порогом */ vEd = 1.0; vH = 0.0; vHide = 0.0; vContact = 0.0; vW = vec3(p.x, tc + 0.02, p.y);
         float dm = max((-3.0 - p.x) / ${WPM.toFixed(3)}, 0.0); float dk = exp(-1.6 * dm) * (1.0 - smoothstep(1.2, 2.0, dm)) * uNt; vDk = mix(1.0, dk, (1.0 - smoothstep(-6.5, -4.2, p.x))); /* темрява коридору як у koridor.js, на стику = кімната */
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`;
     let fs = blMeshMat.fragmentShader;
-    const KDOOR = "bool kDoor(vec3 w, vec3 c){ vec2 a = w.xz - vec2(-4.62, 10.95), b = c.xz - vec2(-4.62, 10.95), n = vec2(-0.9856, 0.169); float sw = dot(a, n), sc = dot(b, n); if (sw < 0.0 || sc > 0.0) return true; float k = sc / (sc - sw), u = dot(mix(b, a, k), vec2(0.169, 0.9856)); return u > 0.0 && u < 5.02 && mix(c.y, w.y, k) < 3.0; } ";
+    const KDOOR = "bool kDoor(vec3 w, vec3 c){ vec2 a = w.xz - vec2(-4.62, 10.95), b = c.xz - vec2(-4.62, 10.95), n = vec2(-0.9856, 0.169); float sw = dot(a, n), sc = dot(b, n); " + (qs.get("s3fix") === "0" ? "if (sw < 0.0 || sc > 0.0) return true; " : "if (sw < 0.0) return true; if (sc > 0.0) return dot(b, vec2(0.169, 0.9856)) > -3.0 || dot(a, vec2(0.169, 0.9856)) < -3.0; ") + "float k = sc / (sc - sw), u = dot(mix(b, a, k), vec2(0.169, 0.9856)); return u > 0.0 && u < 5.02 && mix(c.y, w.y, k) < 3.0; } ";
     fs = fs.replace("varying float vT, vLap, vEd, vH, vHide, vContact;", "varying float vT, vLap, vEd, vH, vHide, vContact, vDk; " + KDOOR).replace("gl_FragColor = vec4(col, a); }", "if (!kDoor(vW, cameraPosition)) discard; gl_FragColor = vec4(col * vDk, a); }");
     if (fs.indexOf("vDk;") < 0 || fs.indexOf("col * vDk") < 0) throw new Error("kor fs patch");
     const m = new THREE.ShaderMaterial({ uniforms: U2, vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: true, depthTest: true, side: THREE.DoubleSide });
+    if (!KOROLD) {
+      let rf = blMeshMat.fragmentShader;
+      if (rf.indexOf("uNt") < 0) {
+        rf = rf.replace("varying float vT, vLap, vEd, vH, vHide, vContact;", "varying float vT, vLap, vEd, vH, vHide, vContact; uniform float uNt; " + KDOOR).replace("gl_FragColor = vec4(col, a); }", "vec2 kq = vW.xz - vec2(-4.62, 10.95); float kU = dot(kq, vec2(0.169, 0.9856)), kS = dot(kq, vec2(-0.9856, 0.169)); if (vW.x < -3.0" + (qs.get("kor_fix") === "0" ? "" : " && kU > -0.9") + "){ if (!kDoor(vW, cameraPosition)) discard; float dm = max((-3.0 - vW.x) / " + WPM.toFixed(3) + ", 0.0); float dk = exp(-1.6 * dm) * (1.0 - smoothstep(1.2, 2.0, dm)) * uNt; col *= mix(1.0, dk, (1.0 - smoothstep(-6.5, -4.2, vW.x))" + (qs.get("kor_fix") === "0" ? "" : " * smoothstep(0.0, 0.3, kS)") + "); } gl_FragColor = vec4(col, a); }");
+        if (rf.indexOf("kDoor(vW") < 0) throw new Error("room fs patch");
+        blMeshMat.uniforms.uNt = { value: 1 };
+        blMeshMat.fragmentShader = rf;
+        blMeshMat.needsUpdate = true;
+      }
+    }
     BL.kor = new THREE.Mesh(g, m);
     BL.kor.frustumCulled = false;
     BL.kor.renderOrder = 1401;
@@ -1032,11 +1103,44 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     scene.add(BL.korF);
     BL.korFU = FU;
   }
+  function flNight() {
+    const on = qs.get("flmax") !== "0" && (window.__vechir && +window.__vechir.v || 0) > 0.35;
+    for (const m of [flakeMat, fxMat, GP.rm, BL.korF && BL.korF.material]) {
+      if (!m) continue;
+      if (!m.userData.mx) {
+        const u = m.userData.mx = { value: 0 };
+        const k = m.fragmentShader.lastIndexOf("}");
+        m.uniforms = Object.assign({}, m.uniforms, { uMx: u });
+        m.fragmentShader = "uniform float uMx; " + m.fragmentShader.slice(0, k) + " if (uMx > 0.5) gl_FragColor.rgb *= min(1.0, gl_FragColor.a * 1.15); }";
+        m.needsUpdate = true;
+      }
+      if (m.userData.mx.value > 0.5 === on) continue;
+      m.userData.mx.value = on ? 1 : 0;
+      m.blending = on ? THREE.CustomBlending : THREE.NormalBlending;
+      m.blendEquation = on ? THREE.MaxEquation : THREE.AddEquation;
+      m.blendSrc = on ? THREE.OneFactor : THREE.SrcAlphaFactor;
+      m.blendDst = on ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
+    }
+  }
   function korTick() {
+    try {
+      flNight();
+    } catch (e2) {
+      if (!BL.flE) {
+        BL.flE = 1;
+        console.warn("flNight", e2);
+      }
+    }
+    blMeshMat.uniforms.uCY.value = !KOROLD && FLQ && qs.get("kor_drop") !== "0" ? Math.max(0, Math.min(0.3, G.floorY - FLQ.y)) : 0;
+    if (BL.dOcc) BL.dOcc.visible = !!(BL.mesh && BL.mesh.visible);
     if (!BL.kor) return;
     const on = !!(BL.mesh && BL.mesh.visible);
-    BL.kor.visible = on;
-    BL.korF.visible = on && BL.on && BL.ok;
+    BL.kor.visible = on && KOROLD;
+    if (blMeshMat.uniforms.uNt) {
+      const v0 = window.__vechir && +window.__vechir.v || 0, e0 = v0 * v0 * (3 - 2 * v0);
+      blMeshMat.uniforms.uNt.value = 1 - 0.5 * e0;
+    }
+    BL.korF.visible = on && BL.on && BL.ok && BL.wind !== 1;
     const v = window.__vechir && +window.__vechir.v || 0, e = v * v * (3 - 2 * v), nt = 1 - 0.5 * e;
     BL.korU.uNt.value = nt;
     BL.korU.uGr.value = Math.min(1, Math.max(0, (BL.mean - 0.02) / 0.5));
@@ -1046,12 +1150,23 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
   }
   let BLK = void 0;
   const blkOff = qs.get("blk") === "0";
+  function sofaFix(K) {
+    for (let j = 0; j < K.nz; j++) for (let i = 0; i < K.nx; i++) {
+      const x = K.x0 + (i + 0.5) * K.cell, z = K.z0 + (j + 0.5) * K.cell;
+      if (Math.abs(x * 0.970137 - z * 0.242556 - 19.832) <= 2.17 && Math.abs(x * 0.242556 + z * 0.970137 - 10.226) <= 2.48 && K.h[j * K.nx + i] < 2.9) K.h[j * K.nx + i] = 2.9;
+    }
+  }
   function loadBlk() {
     BLK = "loading";
     (async () => {
       try {
-        const J = await (await fetch("ny/blk_h_box_room2.json")).json(), B = new Float32Array(await (await fetch("ny/blk_h_box_room2.bin")).arrayBuffer());
+        const J = await (await fetch("ny/blk_h_box_room2.json")).json(), B = new Float32Array(await (await fetch(
+          qs.get("blkfix") === "0" ? "ny/blk_h_box_room2.bin" : qs.get("dvfix") === "0" ? "ny/blk_h_box_room3.bin" : "ny/blk_h_box_room4.bin"
+          /* room4: прохід біля полотна дверей придатний, ?dvfix=0 = room3 */
+          /* 21.12: без фантомного стовпа 7.19 перед дверима (діра в снігу біля порога), site2_tools/blk_fantomy.py */
+        )).arrayBuffer());
         BLK = { x0: J.x0, z0: J.z0, cell: J.cell, nx: J.nx, nz: J.nz, h: B, box: true };
+        if (qs.get("s4fix") !== "0") sofaFix(BLK);
         try {
           const Lj = await (await fetch("ny/snow_light.json")).json(), Lb = new Uint8Array(await (await fetch("ny/snow_light.bin")).arrayBuffer());
           BLK.light = Object.assign({ rgb: Lb }, Lj);
@@ -1179,6 +1294,22 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
         }
       }
     }
+    const FLF = qs.get("flfix") !== "0";
+    if (FLF) {
+      for (let q = 0; q < n; q++) if (valid[q] && wh[q] < -0.2) wh[q] = -0.2;
+    }
+    if (!KOROLD) {
+      for (let q = 0; q < n; q++) {
+        const x = G.ox + (q % nx + 0.5) * c, z = G.oz + ((q / nx | 0) + 0.5) * c;
+        if (korCell(x, z)) {
+          valid[q] = 1;
+          wh[q] = 0;
+        } else if (x < -4 && qs.get("kor_cut") !== "0" && (qs.get("kor_fix") === "0" || (x + 4.62) * -0.9856 + (z - 10.95) * 0.169 > -0.35 && (x + 4.62) * 0.169 + (z - 10.95) * 0.9856 > -0.9)) {
+          valid[q] = 0;
+          wh[q] = 0;
+        }
+      }
+    }
     let Hn = boxBlur(wh, 3), Hd = boxBlur(valid, 3);
     const Hs = new Float32Array(n);
     for (let q = 0; q < n; q++) Hs[q] = Hd[q] > 0.02 ? Hn[q] / Hd[q] : 0;
@@ -1254,7 +1385,7 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
       const a = j * N + i, b = a + 1, cc = a + N, d = cc + 1;
       if (stat[a * 4 + 1] && stat[b * 4 + 1] && stat[cc * 4 + 1] && stat[d * 4 + 1]) {
         const h = [stat[a * 4], stat[b * 4], stat[cc * 4], stat[d * 4]];
-        if (Math.max(...h) - Math.min(...h) < 0.3) idx.push(a, cc, b, b, cc, d);
+        if (Math.max(...h) - Math.min(...h) < 0.3 || FLF && Math.max(...h) <= 0.3) idx.push(a, cc, b, b, cc, d);
       }
     }
     {
@@ -1399,6 +1530,7 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
         fu.tFurn8.value = mkT(p8.C, p8.cw, p8.ch);
         fu.tFurn16.value = mkT(p16.C, p16.cw, p16.ch);
         fu.uFA.value.set(BLK.x0, BLK.z0, BLK.cell, hx);
+        if (qs.get("nofh") === "1") fu.uFA.value.w = 0;
         fu.uFN.value.set(bn, bm, p4.cw, p4.ch);
         fu.uFM.value.set(p8.cw, p8.ch, p16.cw, p16.ch);
       }
@@ -1478,7 +1610,7 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
           const dg2 = new THREE.BufferGeometry();
           dg2.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pp), 3));
           dg2.setIndex(new THREE.BufferAttribute(new Uint32Array(pi), 1));
-          BL.proxy = new THREE.Mesh(dg2, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, side: THREE.DoubleSide }));
+          BL.proxy = new THREE.Mesh(dg2, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true, side: THREE.DoubleSide }));
           BL.proxy.frustumCulled = false;
           BL.proxy.renderOrder = 1299;
           BL.proxy.visible = false;
@@ -1494,6 +1626,86 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
       blThMat.uniforms.uCs.value = BL.cs;
       blThMat.uniforms.uSO.value.set(BL.x0, BL.z0);
       blBlurMat.uniforms.uN.value = N;
+      try {
+        const oM = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true }), og = new THREE.Group(), fy4 = G.floorY, qo = qs.get("occ4");
+        const NOCC = !!scene.getObjectByName("neytanOcc");
+        if (qo !== "0") {
+          const wr = new THREE.Group();
+          wr.position.set(-4.62, fy4, 10.95);
+          wr.rotation.y = Math.atan2(-0.9856, 0.169);
+          const wb = (u0, u1, y0, y1) => {
+            const m = new THREE.Mesh(new THREE.BoxGeometry(u1 - u0, y1 - y0, 0.45), oM);
+            m.position.set((u0 + u1) / 2, (y0 + y1) / 2, -0.1);
+            wr.add(m);
+          };
+          wb(-2, 0, 0, 13);
+          wb(5.02, 7.6, 0, 13);
+          wb(-2, 7.6, 3 - fy4 - 0 + 0, 13);
+          if (qo === "full") wb(0, 5.02, 0, 13);
+          og.add(wr);
+          const DV = [[17.488, -7.384, 13.33, 5.695, 3.093, 3.167, 0.1602066606283188, 0.9870834946632385], [20.254, -7.197, -2.036, 2.835, 5.291, 3.541, 0.28595221042633057, 0.9582439064979553], [22.098, -7.135, 1.636, 4.055, 2.743, 3.663, 0.7071080207824707, 0.7071055173873901], [20.043, -7.447, 0.641, 1.805, 4.34, 3.041, 0.17066054046154022, 0.9853299260139465], [18.919, -7.81, 6.166, 1.56, 3.763, 2.315, 0.07622599601745605, 0.9970905780792236], [22.754, -7.095, 8.136, 3.5, 1.388, 3.744, 0.12219386547803879, 0.9925062656402588], [20.705, -7.115, 11.809, 1.273, 1.678, 3.705, 0.12219386547803879, 0.9925062656402588]];
+          for (const d of NOCC ? [] : DV) {
+            const w = Math.max(0.2, d[3] - 0.48), dp = Math.max(0.2, d[4] - 0.48), h = Math.max(0.2, d[5] - 0.16), yb = d[1] - d[5] / 2;
+            const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, dp), oM);
+            m.position.set(d[0], yb + h / 2, d[2]);
+            m.quaternion.set(0, d[6], 0, d[7]);
+            og.add(m);
+          }
+        }
+        og.traverse((o) => {
+          o.frustumCulled = false;
+          o.renderOrder = 1299;
+        });
+        og.renderOrder = 1299;
+        if (qs.get("s3fix") !== "0") og.traverse((o) => {
+          if (o.isGroup) o.renderOrder = 0;
+        });
+        og.visible = false;
+        og.name = "nyOcc4";
+        scene.add(og);
+        BL.dOcc = og;
+        if (qo !== "0") fetch("ny/okluder_scene.json?v=" + Date.now()).then((r) => r.ok ? r.json() : null).then((J) => {
+          if (!J || !Array.isArray(J.objects) || !J.objects.length) return;
+          for (const ob of J.objects) {
+            if (ob.role === "floor" || NOCC && ob.role !== "door") continue;
+            let pp2 = ob.pos, ii2 = ob.idx;
+            if (ob.role === "door") {
+              const sdf = (x, z) => (x + 4.62) * -0.9856 + (z - 10.95) * 0.169, out = [];
+              for (let t = 0; t < ii2.length; t += 3) {
+                let poly = [0, 1, 2].map((k) => {
+                  const v = ii2[t + k] * 3;
+                  return [pp2[v], pp2[v + 1], pp2[v + 2]];
+                }), r = [];
+                for (let k = 0; k < poly.length; k++) {
+                  const A = poly[k], B = poly[(k + 1) % poly.length], da = sdf(A[0], A[2]), db = sdf(B[0], B[2]);
+                  if (da <= 0) r.push(A);
+                  if (da <= 0 !== db <= 0) {
+                    const f = da / (da - db);
+                    r.push([A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f, A[2] + (B[2] - A[2]) * f]);
+                  }
+                }
+                for (let k = 1; k + 1 < r.length; k++) out.push(r[0], r[k], r[k + 1]);
+              }
+              pp2 = out.flat();
+              ii2 = out.map((_, k) => k);
+            }
+            const gg = new THREE.BufferGeometry();
+            gg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pp2), 3));
+            gg.setIndex(ii2);
+            const mm = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true, side: THREE.DoubleSide }));
+            mm.frustumCulled = false;
+            mm.renderOrder = 1299;
+            mm.name = "okl_" + ob.name;
+            og.add(mm);
+          }
+          og.children.forEach((c2) => {
+            if (c2.isGroup) c2.visible = false;
+          });
+          BL.dOcc.userData.okl = J.objects.length;
+        }).catch((e) => console.warn("okluder", e));
+      } catch (e) {
+        console.warn("occ4", e);
+      }
       BL.occ = new THREE.Mesh(g, blOccMat);
       BL.occ.frustumCulled = false;
       BL.occ.renderOrder = 1300;
@@ -1573,10 +1785,13 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
           return;
         }
         const { dyno } = await import("./vendor/spark.module.min.js"), N = BL.N, data = new Float32Array(N * N * 4);
+        const S2 = qs.get("s2fix") !== "0", lm = blMeshMat.uniforms.tLight.value, ld = lm && lm.image && lm.image.data;
         for (let q = 0; q < N * N; q++) {
           data[q * 4 + 1] = G.floorY + BL.stat[q * 4];
           data[q * 4 + 2] = BL.stat[q * 4 + 1];
+          data[q * 4 + 3] = ld ? 0.2126 * ld[q * 4] + 0.7152 * ld[q * 4 + 1] + 0.0722 * ld[q * 4 + 2] : 0.5;
         }
+        const lt = [U.uLight.value, RECU.value.r, RECU.value.g, RECU.value.b].map((v, k) => dyno.dynoFloat(v, "uSnowL" + k));
         const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.FloatType);
         tex.minFilter = tex.magFilter = THREE.NearestFilter;
         tex.generateMipmaps = false;
@@ -1585,7 +1800,7 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
         const uOn = dyno.dynoFloat(0, "uSnowOn"), smp = dyno.dynoSampler2D(tex, "tSnowTh"), TH = (0.015 * WPM).toFixed(4), LREF = (BLK && BLK.light && BLK.light.lumref || 0.41).toFixed(4), LO = (0.12 * WPM).toFixed(4), HI = (0.06 * WPM).toFixed(4);
         const unind = dyno.unindent || ((x) => x), unl = dyno.unindentLines || ((x) => x);
         const d = new dyno.Dyno({
-          inTypes: { gsplat: dyno.Gsplat, tex: "sampler2D", on: "float" },
+          inTypes: { gsplat: dyno.Gsplat, tex: "sampler2D", on: "float", l0: "float", l1: "float", l2: "float", l3: "float" },
           outTypes: { gsplat: dyno.Gsplat },
           globals: () => [unind(`float snHash(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }`)],
           statements: ({ inputs, outputs }) => unl(`
@@ -1596,14 +1811,19 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
             if (snT.b > 0.5 && snT.r > 0.0 && snD > -${LO} && snD < ${HI}){
               float snW = smoothstep(0.0, ${TH}, snT.r) * (0.95 + 0.1 * (snHash(floor(snC * 28.0)) - 0.5)) * ${inputs.on};
               snW *= smoothstep(-${LO}, -${LO} * 0.6, snD) * (1.0 - smoothstep(${HI} * 0.6, ${HI}, snD));
+${qs.get("patfix") !== "0" ? ` /* 21.12: патьоки: видовжений угору сплат стіни/боковини фарбувався цілком і тягнув білу смугу вниз; фарбуємо лише ті, чий вертикальний розмір (sigma) малий */
+              vec4 snQ = ${inputs.gsplat}.quaternion; float snV = length(quatVec(vec4(-snQ.xyz, snQ.w), vec3(0.0, 1.0, 0.0)) * ${inputs.gsplat}.scales); snW *= 1.0 - smoothstep(${(0.018 * WPM).toFixed(4)}, ${(0.045 * WPM).toFixed(4)}, snV);` : ""}
               vec3 snB = ${inputs.gsplat}.rgba.rgb; float snL = max(dot(snB, vec3(0.2126, 0.7152, 0.0722)), 0.02); vec3 snCol = vec3(0.88, 0.90, 0.94) * clamp(snL / ${LREF}, 0.45, 1.15); /* snih39: білий за хромою, лише яскравість сплату */ /* snih38: альбедо 0.85 x локальне освітлення сплату */
+${S2 ? ` /* s2fix 21.12: та сама формула, що в blMeshMat для пласкої поверхні (n.y=1, без тіні/контакту): альбедо x uLight x освітлення клітинки x recolor x нічна компенсація. recolor у Spark уже в snB, тому колір замінюємо цілком */
+              vec3 snR = vec3(${inputs.l1}, ${inputs.l2}, ${inputs.l3}); float snK = 1.0 - smoothstep(0.50, 0.92, dot(snR, vec3(0.2126, 0.7152, 0.0722)));
+              snCol = min(vec3(0.822, 0.816, 0.807) * clamp(${inputs.l0}, 0.6, 1.1) * clamp(max(snT.a, 0.02) / ${LREF}, 0.93, 1.15) * snR * 0.9 * (1.0 + 0.26 * snK), vec3(0.92));` : ""}
               ${outputs.gsplat}.rgba.rgb = mix(snB, snCol, clamp(snW, 0.0, 1.0));
             }
           }`)
         });
-        sp.worldModifier = dyno.dynoBlock({ gsplat: dyno.Gsplat }, { gsplat: dyno.Gsplat }, ({ gsplat }) => ({ gsplat: d.apply({ gsplat, tex: smp, on: uOn }).gsplat }));
+        sp.worldModifier = dyno.dynoBlock({ gsplat: dyno.Gsplat }, { gsplat: dyno.Gsplat }, ({ gsplat }) => ({ gsplat: d.apply({ gsplat, tex: smp, on: uOn, l0: lt[0], l1: lt[1], l2: lt[2], l3: lt[3] }).gsplat }));
         sp.updateGenerator();
-        BL.paint = { sp, tex, data, uOn, last: -1 };
+        BL.paint = { sp, tex, data, uOn, lt: S2 ? lt : null, last: -1 };
         paintUpdate(true);
       } catch (e) {
         console.warn("snowPaint", e);
@@ -1708,21 +1928,22 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
       }
     }
     {
+      const PU = qs.get("pidseam") !== "0" && BL.pid ? BL.pid.und : null;
       const dd = new Float32Array(N * N);
-      for (let q = 0; q < N * N; q++) dd[q] = keep[q] ? 99 : 0;
+      for (let q = 0; q < N * N; q++) dd[q] = keep[q] || PU && PU[q] ? 99 : 0;
       const rel = (q, o) => {
         if (dd[q] > o + 1) dd[q] = o + 1;
       };
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const q = j * N + i;
-        if (!keep[q]) continue;
+        if (!dd[q]) continue;
         if (i === 0 || j === 0 || i === N - 1 || j === N - 1) dd[q] = 1;
         if (i > 0) rel(q, dd[q - 1]);
         if (j > 0) rel(q, dd[q - N]);
       }
       for (let j = N - 1; j >= 0; j--) for (let i = N - 1; i >= 0; i--) {
         const q = j * N + i;
-        if (!keep[q]) continue;
+        if (!dd[q]) continue;
         if (i < N - 1) rel(q, dd[q + 1]);
         if (j < N - 1) rel(q, dd[q + N]);
       }
@@ -1730,6 +1951,378 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     }
     BL.maskTex.needsUpdate = true;
     BL.maskInfo = { comps, kept };
+  }
+  function pidInit() {
+    if (BL.pid !== void 0) return BL.pid;
+    BL.pid = null;
+    if (qs.get("pid") === "0" || !BLK || !BLK.h || !BL.mesh || !PAINT) return null;
+    const N = BL.N, cs = BL.cs, st = BL.stat, NN = N * N, und = new Uint8Array(NN), dist = new Float32Array(NN).fill(1e9), src = new Int32Array(NN).fill(-1), ring = new Uint8Array(NN);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const x = BL.x0 + (i + 0.5) * cs, z = BL.z0 + (j + 0.5) * cs, a = Math.floor((x - BLK.x0) / BLK.cell), b = Math.floor((z - BLK.z0) / BLK.cell);
+      if (a < 0 || b < 0 || a >= BLK.nx || b >= BLK.nz || x > 9) continue;
+      const e = BLK.h[b * BLK.nx + a];
+      if (e > 3.3 && e < 5.7) und[j * N + i] = 1;
+    }
+    const PS2 = qs.get("pids2") !== "0";
+    const open = (q) => !und[q] && st[q * 4 + 1] > 0.5 && st[q * 4] <= 0.3;
+    let cur = [];
+    const PS3 = qs.get("pids3") !== "0";
+    if (PS3) {
+      const seen = new Uint8Array(NN);
+      for (let q0 = 0; q0 < NN; q0++) {
+        if (seen[q0] || !open(q0)) continue;
+        const cp = [q0];
+        seen[q0] = 1;
+        let touch = false;
+        for (let k = 0; k < cp.length; k++) {
+          const q = cp[k], i = q % N, j = q / N | 0;
+          for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const i2 = i + a, j2 = j + b;
+            if (i2 < 0 || j2 < 0 || i2 >= N || j2 >= N) continue;
+            const t = j2 * N + i2;
+            if (und[t]) touch = true;
+            else if (!seen[t] && open(t)) {
+              seen[t] = 1;
+              cp.push(t);
+            }
+          }
+        }
+        if (touch && cp.length < 60) for (const q of cp) und[q] = 1;
+      }
+    }
+    if (qs.get("pidfix") !== "0") {
+      const seen = new Uint8Array(NN);
+      for (let q0 = 0; q0 < NN; q0++) {
+        if (seen[q0] || und[q0] || open(q0)) continue;
+        const cp = [q0];
+        seen[q0] = 1;
+        let touch = false;
+        for (let k = 0; k < cp.length; k++) {
+          const q = cp[k], i = q % N, j = q / N | 0;
+          if (PS2 && !touch && k < 40) for (let y = -7; y <= 7 && !touch; y++) for (let x = -7; x <= 7; x++) {
+            const i2 = i + x, j2 = j + y;
+            if (i2 >= 0 && j2 >= 0 && i2 < N && j2 < N && und[j2 * N + i2] === 1) {
+              touch = true;
+              break;
+            }
+          }
+          for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const i2 = i + a, j2 = j + b;
+            if (i2 < 0 || j2 < 0 || i2 >= N || j2 >= N) continue;
+            const t = j2 * N + i2;
+            if (und[t]) {
+              touch = true;
+              continue;
+            }
+            if (!seen[t] && !open(t)) {
+              seen[t] = 1;
+              cp.push(t);
+            }
+          }
+        }
+        if (touch && cp.length < 40) for (const q of cp) und[q] = 2;
+      }
+      for (let q = 0; q < NN; q++) if (und[q]) und[q] = 1;
+    }
+    for (let q = 0; q < NN; q++) if (open(q)) {
+      dist[q] = 0;
+      src[q] = q;
+    }
+    const nb = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+    for (let q = 0; q < NN; q++) if (und[q]) for (const [a, b] of nb) {
+      const i = q % N + a, j = (q / N | 0) + b;
+      if (i >= 0 && j >= 0 && i < N && j < N && open(j * N + i)) {
+        cur.push(j * N + i);
+        ring[j * N + i] = 1;
+      }
+    }
+    let fr = cur.slice();
+    while (fr.length) {
+      const nx2 = [];
+      for (const q of fr) for (const [a, b, w] of nb) {
+        const i = q % N + a, j = (q / N | 0) + b;
+        if (i < 0 || j < 0 || i >= N || j >= N) continue;
+        const t = j * N + i;
+        if (!und[t]) continue;
+        const d = dist[q] + w * cs;
+        if (d < dist[t] - 1e-4) {
+          dist[t] = d;
+          src[t] = src[q];
+          nx2.push(t);
+        }
+      }
+      fr = nx2;
+    }
+    fr = cur.slice();
+    const RM = qs.get("pids4") !== "0" && PS3 ? 14 : 7;
+    for (let r = 2; r <= RM; r++) {
+      const nx2 = [];
+      for (const q of fr) for (const [a, b] of nb) {
+        const i = q % N + a, j = (q / N | 0) + b;
+        if (i < 0 || j < 0 || i >= N || j >= N) continue;
+        const t = j * N + i;
+        if (!ring[t] && open(t)) {
+          ring[t] = r;
+          nx2.push(t);
+        }
+      }
+      fr = nx2;
+    }
+    const use = new Uint8Array(NN);
+    let cnt = 0;
+    for (let q = 0; q < NN; q++) if (und[q] && src[q] >= 0 || ring[q]) {
+      use[q] = 1;
+      cnt++;
+    }
+    if (cnt < 20) return null;
+    const V5 = RM >= 14 && qs.get("pids5") !== "0";
+    const nr = (q) => und[q] || ring[q] && ring[q] <= 2;
+    const DF = V5 && qs.get("dirfix") !== "0";
+    const vid = new Int32Array(NN).fill(-1), pos = [], idx = [];
+    for (let q = 0; q < NN; q++) if (use[q]) {
+      vid[q] = pos.length / 3;
+      const h = und[q] ? Math.min(0, st[src[q] * 4]) : st[q * 4];
+      pos.push(BL.x0 + (q % N + 0.5) * cs, G.floorY + h - (V5 ? 0.012 + (DF && ring[q] > 2 ? 0.24 : 0) : ring[q] ? 6e-3 * ring[q] : 0), BL.z0 + ((q / N | 0) + 0.5) * cs);
+    }
+    for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
+      const a = vid[j * N + i], b = vid[j * N + i + 1], c = vid[(j + 1) * N + i], d = vid[(j + 1) * N + i + 1];
+      if (V5 && !DF && !(nr(j * N + i) && nr(j * N + i + 1) && nr((j + 1) * N + i) && nr((j + 1) * N + i + 1))) continue;
+      if (a >= 0 && b >= 0 && c >= 0 && d >= 0) idx.push(a, c, b, b, c, d);
+    }
+    let far = null;
+    if (V5) {
+      far = new Float32Array(NN).fill(99);
+      let f2 = [];
+      for (let q = 0; q < NN; q++) if (!use[q] && !open(q)) {
+        far[q] = 0;
+        f2.push(q);
+      }
+      for (let k = 1; k <= 6; k++) {
+        const nx = [];
+        for (const q of f2) for (const [a, b] of nb) {
+          const i = q % N + a, j = (q / N | 0) + b;
+          if (i < 0 || j < 0 || i >= N || j >= N) continue;
+          const t = j * N + i;
+          if (far[t] > k) {
+            far[t] = k;
+            nx.push(t);
+          }
+        }
+        f2 = nx;
+      }
+    }
+    const mkT = () => {
+      const a = new Float32Array(NN * 4), t = new THREE.DataTexture(a, N, N, THREE.RGBAFormat, THREE.FloatType);
+      t.minFilter = t.magFilter = THREE.NearestFilter;
+      t.generateMipmaps = false;
+      t.flipY = false;
+      t.needsUpdate = true;
+      return t;
+    };
+    const tS = mkT(), tT = mkT();
+    for (let q = 0; q < NN; q++) if (use[q]) {
+      tS.image.data[q * 4 + 1] = 1;
+      tS.image.data[q * 4 + 2] = 1;
+    }
+    const hide = `bool pidHide(vec3 fw){ vec3 cp = cameraPosition, d = fw - cp; float yt = uFY + 4.4; /* стільниця = тонка плита, не суцільний стовп */ if (cp.y > yt && fw.y < yt){ float r = fH(cp + d * ((yt - cp.y) / d.y)); if (r > 3.3) return true; }
+        for (int k = 1; k <= 28; k++){ vec3 ps = cp + d * (float(k) / 29.0); float r = fH(ps); if (r > 0.3 && (r < 3.3 || r > 5.7) && r > ps.y - uFY) return true; } return false; }
+      float sAt(ivec2 c){`;
+    const vs = blMeshMat.vertexShader.replace("float sAt(ivec2 c){", hide).replace("vHide = furnHide(fwp) ? 1.0 : 0.0;", "vHide = pidHide(fwp) ? 1.0 : 0.0;");
+    if (vs.indexOf("pidHide(fwp)") < 0 || vs.indexOf("bool pidHide") < 0) throw new Error("pid vs patch");
+    let fClean = blMeshMat.uniforms.tFurn;
+    if (qs.get("pidfix") !== "0" && fClean.value) {
+      const w = BLK.nx, h = BLK.nz, F2 = new Float32Array(fClean.value.image.data), seen = new Uint8Array(w * h), low = (q) => F2[q * 4] > 0.3 && F2[q * 4] <= 3.3;
+      for (let q0 = 0; q0 < w * h; q0++) {
+        if (seen[q0] || !low(q0)) continue;
+        const cp = [q0];
+        seen[q0] = 1;
+        for (let k = 0; k < cp.length; k++) {
+          const q = cp[k], i = q % w, j = q / w | 0;
+          for (const [a, b] of nb) {
+            const i2 = i + a, j2 = j + b;
+            if (i2 < 0 || j2 < 0 || i2 >= w || j2 >= h) continue;
+            const t2 = j2 * w + i2;
+            if (!seen[t2] && low(t2)) {
+              seen[t2] = 1;
+              cp.push(t2);
+            }
+          }
+        }
+        if (cp.length < (PS2 ? 60 : 30)) for (const q of cp) F2[q * 4] = 0;
+      }
+      const t = new THREE.DataTexture(F2, w, h, THREE.RGBAFormat, THREE.FloatType);
+      t.minFilter = t.magFilter = THREE.NearestFilter;
+      t.generateMipmaps = false;
+      t.flipY = false;
+      t.needsUpdate = true;
+      fClean = { value: t };
+    }
+    const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({}, blMeshMat.uniforms, { tFurn: fClean, tStat: { value: tS }, tTh: { value: tT }, tState: { value: tT }, tPid: { value: tT }, uPidOn: { value: V5 ? 1 : 0 } }), vertexShader: vs, fragmentShader: blMeshMat.fragmentShader, transparent: true, depthWrite: true, depthTest: true, side: THREE.DoubleSide });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3));
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+    const m = new THREE.Mesh(g, mat);
+    m.frustumCulled = false;
+    m.renderOrder = 1401;
+    m.visible = false;
+    m.name = "nyPidStil";
+    scene.add(m);
+    if (DF && blMeshMat.uniforms.tFurn.value) {
+      const w = BLK.nx, h = BLK.nz, F2 = new Float32Array(blMeshMat.uniforms.tFurn.value.image.data), seen = new Uint8Array(w * h), on = (q) => F2[q * 4] > 0.3, inZ = (q) => {
+        const i = Math.floor((BLK.x0 + (q % w + 0.5) * BLK.cell - BL.x0) / cs), j = Math.floor((BLK.z0 + ((q / w | 0) + 0.5) * BLK.cell - BL.z0) / cs);
+        return i >= 0 && j >= 0 && i < N && j < N && (und[j * N + i] || ring[j * N + i] > 0);
+      };
+      for (let q0 = 0; q0 < w * h; q0++) {
+        if (seen[q0] || !on(q0)) continue;
+        const cp = [q0];
+        seen[q0] = 1;
+        for (let k = 0; k < cp.length; k++) {
+          const q = cp[k], i = q % w, j = q / w | 0;
+          for (const [a, b] of nb) {
+            const i2 = i + a, j2 = j + b;
+            if (i2 < 0 || j2 < 0 || i2 >= w || j2 >= h) continue;
+            const t = j2 * w + i2;
+            if (!seen[t] && on(t)) {
+              seen[t] = 1;
+              cp.push(t);
+            }
+          }
+        }
+        if (cp.length < 60 && cp.every(inZ)) for (const q of cp) F2[q * 4] = 0;
+      }
+      const tf = new THREE.DataTexture(F2, w, h, THREE.RGBAFormat, THREE.FloatType);
+      tf.minFilter = tf.magFilter = THREE.NearestFilter;
+      tf.generateMipmaps = false;
+      tf.flipY = false;
+      tf.needsUpdate = true;
+      blMeshMat.uniforms.tFurn.value = tf;
+    }
+    if (V5) {
+      blMeshMat.uniforms.tPid.value = tT;
+      blMeshMat.uniforms.uPidOn.value = 0;
+    }
+    BL.pid = { V5, far, m, tT, use, und, src, dist, ring, RM, cells: cnt, first: true };
+    return BL.pid;
+  }
+  function pidBlend(a, r, g, ring, RM) {
+    const cap = Math.max(0, r - 0.04), k = Math.min(1, Math.max(0, (g - 0.85) / 0.13, (ring - (RM - 4)) / 3)), s = k * k * (3 - 2 * k);
+    return a + (Math.min(a, cap) - a) * s;
+  }
+  function pidUpdate() {
+    let P = null;
+    try {
+      P = pidInit();
+    } catch (e) {
+      console.warn("pid", e);
+      BL.pid = null;
+    }
+    if (!P) return;
+    const N = BL.N, NN = N * N, cpu = BL.cpu, d = P.tT.image.data;
+    let a = new Float32Array(NN), b = new Float32Array(NN);
+    if (qs.get("pidseam") !== "0" && BL.maskBuf) {
+      const m = BL.maskBuf, cs = BL.cs;
+      if (!P.ed) {
+        const e = P.ed = new Float32Array(NN).fill(99);
+        let fr = [];
+        for (let q = 0; q < NN; q++) if (P.und[q] && P.use[q]) {
+          const i = q % N, j = q / N | 0;
+          for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const i2 = i + x, j2 = j + y, t = j2 * N + i2;
+            if (i2 < 0 || j2 < 0 || i2 >= N || j2 >= N || !P.use[t]) {
+              e[q] = 0.5;
+              fr.push(q);
+              break;
+            }
+          }
+        }
+        while (fr.length) {
+          const nx = [];
+          for (const q of fr) {
+            if (e[q] > 5) continue;
+            const i = q % N, j = q / N | 0;
+            for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              const i2 = i + x, j2 = j + y, t = j2 * N + i2;
+              if (i2 < 0 || j2 < 0 || i2 >= N || j2 >= N || !P.use[t]) continue;
+              if (e[t] > e[q] + 1) {
+                e[t] = e[q] + 1;
+                nx.push(t);
+              }
+            }
+          }
+          fr = nx;
+        }
+      }
+      let TH = null;
+      if (qs.get("pids3") !== "0" && BL.th) {
+        try {
+          blThPass();
+          TH = P.thB || (P.thB = new Float32Array(NN * 4));
+          renderer.readRenderTargetPixels(BL.th, 0, 0, N, N, TH);
+        } catch (e) {
+          TH = null;
+        }
+      }
+      P.th = !!TH;
+      const hi = TH ? (q) => {
+        const g = TH[q * 4 + 1], k2 = Math.min(1, Math.max(0, (g - 0.1) / 0.25)), r = P.ring[q];
+        return Math.max(0, TH[q * 4] / Math.max(g, 0.35) * k2 * k2 * (3 - 2 * k2) - (P.RM < 14 && r > 3 ? 0.03 + 0.04 * (r - 3) : 0));
+      } : (q) => {
+        const g = m[q * 4 + 1];
+        return Math.min(cpu[q] * g * g * (3 - 2 * g), (g * 4 + 0.5) * cs * 1.19);
+      };
+      for (let q = 0; q < NN; q++) if (P.use[q]) {
+        if (!P.und[q]) {
+          a[q] = hi(q);
+          if (P.V5 && TH) {
+            const w = Math.min(1, Math.max(0, (P.far[q] - 1) / 4)), r = TH[q * 4];
+            a[q] = r + (a[q] - r) * w * w * (3 - 2 * w);
+          }
+          continue;
+        }
+        const s = P.src[q], dd = P.dist[q], lo = Math.min(cpu[s] * 0.5, 0.8) * Math.exp(-dd / 9), h = Math.max(lo, Math.min(hi(s), 3)), t = Math.min(1, P.ed[q] / 3.5);
+        a[q] = (lo + (h - lo) * Math.exp(-(dd * dd) / 5)) * t * t * (3 - 2 * t);
+      }
+    } else for (let q = 0; q < NN; q++) if (P.use[q]) a[q] = P.und[q] ? Math.min(cpu[P.src[q]] * 0.5, 0.75) * Math.exp(-P.dist[q] / 9) : Math.min(cpu[q] * 0.5, 0.75);
+    const PS2 = qs.get("pids2") !== "0";
+    for (let it = 0; it < (PS2 ? 12 : 3); it++) {
+      for (let q = 0; q < NN; q++) if (P.use[q]) {
+        if (it > 2 && !P.und[q]) {
+          b[q] = a[q];
+          continue;
+        }
+        let s = 0, w = 0;
+        const i = q % N, j = q / N | 0;
+        for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
+          const i2 = i + x, j2 = j + y;
+          if (i2 < 0 || j2 < 0 || i2 >= N || j2 >= N || !P.use[j2 * N + i2]) continue;
+          const k2 = (x ? 1 : 2) * (y ? 1 : 2);
+          s += k2 * a[j2 * N + i2];
+          w += k2;
+        }
+        b[q] = s / w;
+      }
+      const t = a;
+      a = b;
+      b = t;
+    }
+    if (PS2 && !(P.V5 && P.th)) {
+      for (let q = 0; q < NN; q++) if (P.use[q] && !P.und[q]) a[q] = P.th && P.RM >= 14 ? pidBlend(a[q], P.thB[q * 4], P.thB[q * 4 + 1], P.ring[q], P.RM) : P.th ? P.ring[q] > 3 ? Math.min(a[q], Math.max(0, P.thB[q * 4] - 0.03 - 0.04 * (P.ring[q] - 3))) : a[q] : Math.max(0, a[q] - 0.05 * P.ring[q]);
+    }
+    const k = P.first ? 1 : 0.6;
+    P.first = false;
+    for (let q = 0; q < NN; q++) if (P.use[q]) {
+      d[q * 4] += (a[q] - d[q * 4]) * k;
+      d[q * 4 + 1] = 1;
+      if (P.V5 && P.th) {
+        const rg = P.ring[q], w = P.und[q] ? 1 : Math.min(1, Math.max(0, (P.RM - rg) / (P.RM - 4))), f = Math.min(1, Math.max(0, (P.far[q] - 1) / 4)), g = P.thB[q * 4 + 1];
+        d[q * 4 + 3] = w * w * (3 - 2 * w);
+        if (!P.und[q]) d[q * 4 + 1] = g + (1 - g) * f;
+        d[q * 4 + 2] = P.und[q] ? 0.55 * Math.min(1, P.dist[q] / 3) : 0;
+      }
+    }
+    if (P.V5) blMeshMat.uniforms.uPidOn.value = P.th ? 1 : 0;
+    P.tT.needsUpdate = true;
+    P.m.visible = !!(BL.mesh && BL.mesh.visible);
   }
   function blRead() {
     const N = BL.N;
@@ -1753,6 +2346,10 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
       paintUpdate(false);
     } catch (e) {
     }
+    try {
+      pidUpdate();
+    } catch (e) {
+    }
   }
   function blPost(sP, vN, dt) {
     const t0 = performance.now();
@@ -1766,6 +2363,7 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
       const v = BL.on || BL.melting || BL.mean > 2e-3;
       BL.mesh.visible = v;
       BL.occ.visible = v;
+      if (BL.pid) BL.pid.m.visible = v;
       if (BL.skirt) BL.skirt.visible = v;
       if (BL.proxy) BL.proxy.visible = v && /[?&]snowproxy=1/.test(location.search);
     }
@@ -1834,6 +2432,7 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     if (BL.mesh) {
       BL.mesh.visible = false;
       BL.occ.visible = false;
+      if (BL.pid) BL.pid.m.visible = false;
       if (BL.skirt) BL.skirt.visible = false;
       if (BL.proxy) BL.proxy.visible = false;
     }
@@ -1894,7 +2493,9 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const v = j * N + i;
       if (st[v * 4 + 1] < 0.5) continue;
-      const x = BL.x0 + (i + 0.5) * cs, z = BL.z0 + (j + 0.5) * cs, Hc = st[v * 4];
+      let x = BL.x0 + (i + 0.5) * cs, z = BL.z0 + (j + 0.5) * cs;
+      const Hc = st[v * 4];
+      if (!KOROLD && x < -4.2 && korCell(x, z)) x = -3.2;
       let r = 0, cap = Hc > 0.3 ? 0.6 : 0;
       let wall = false;
       for (const [a, b] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) if (!ok(i + a, j + b)) {
@@ -2105,7 +2706,7 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
           const s0 = BL.cpu[qq], H = BL.stat[qq * 4], hd = 0.3 * WPM;
           if (s0 > 0.05) {
             tl = Math.max(0, s0 - 0.3 * hd);
-            BL.cutB.set(inf.x, inf.z, 0.15 * WPM, G.floorY + H + Math.max(0.2 * s0, s0 - 0.5 * hd));
+            BL.cutB.set(inf.x, inf.z, 0.15 * WPM, G.floorY + H + Math.max(0.2 * s0, s0 - 0.5 * hd, qs.get("pitfix") === "0" ? 0 : Math.min(s0, 0.65)));
           }
           if (!BL.dog || !BL.dog.parent || Math.abs(BL.dog.position.x - inf.x) > 0.05) {
             BL.dog = null;
@@ -3161,6 +3762,9 @@ float extH(float r, vec2 pm, float elev, float nz){ float pot = pm.r * 1.15; /* 
     }
   });
   api.pile = PILE;
+  api._dbg = { G, SM, BL, KOR, get BLK() {
+    return BLK;
+  } };
   NY = window.__ny = api;
   setTimeout(() => {
     try {

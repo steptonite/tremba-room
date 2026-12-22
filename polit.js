@@ -26,12 +26,13 @@ const ROUTES = {
     { p: [-1, 5], e: 1.5, l: [-4, 1.2, 10], v: 0.45 },
     { p: [-1, 6.4], e: 1.5, l: [12, 1.3, 2], v: 0.3 }
   ] },
-  stelazh: { T: 15, hold: 2.5, label: "стелаж", stops: [
-    { p: [-1, -1], e: 1.5, l: [9, 1.3, -12.5], v: 0.5 },
-    { p: [4, -5], e: 1.5, l: [9, 1.3, -12.5], v: 0.45 },
-    { p: [7, -6.5], e: 1.5, l: [9, 1.4, -12.5], v: 0.3 },
-    { p: [11.5, -6.5], e: 1.35, l: [10, 0.8, -12.5], v: 0.3 },
-    { p: [14, -3], e: 1.4, l: [9, 1, -12.5], v: 0.4 }
+  stelazh: { T: 16, hold: 2.5, label: "стелаж", stops: [
+    /* 2012_stelazh: раніше [11.5,-6.5] стояла за 0,5 м від стелажа (лампа x12.2,z-7.7) і він займав пів кадру; тепер дивимось здалеку, >=1,5 м */
+    { p: [-1, -1], e: 1.5, l: [10, 1.2, -9], v: 0.5 },
+    { p: [4, -2], e: 1.5, l: [11, 1.2, -9], v: 0.45 },
+    { p: [8.5, 0.5], e: 1.5, l: [12, 1.2, -9], v: 0.35 },
+    { p: [13, 1.5], e: 1.45, l: [12.5, 1.2, -9], v: 0.3 },
+    { p: [16, -1], e: 1.45, l: [11, 1.2, -9], v: 0.4 }
   ] },
   dyvan: { T: 12, hold: 2.5, label: "диван", stops: [
     { p: [13, 9], e: 0.9, l: [26.4, 1.3, -0.7], v: 0.5 },
@@ -438,7 +439,16 @@ function buildRoute(G2, def, from) {
       if (t >= Ttot) return null;
       return { x: p.x, y: p.y, z: p.z, yaw, pitch };
     },
-    pose: poseAt
+    pose: poseAt,
+    skip() {
+      let j = 0;
+      while (j < all.length - 1 && tt[si[j]] <= t + 1e-3) j++;
+      const nt = Math.min(Tmove, tt[si[j]] + 0.01);
+      if (nt <= t) return false;
+      t = nt;
+      return true;
+    }
+    /* 2012_stelazh: антизастрягання — перейти до наступної опорної точки */
   };
 }
 const IDLEFLY = new URLSearchParams(location.search).get("idle") === "1";
@@ -455,9 +465,10 @@ async function loadGrid() {
 }
 const api = () => window.__dron1Api;
 let GL = null, fadeT = -1;
-function mkShape(wpm) {
-  let s = null;
+function mkShape(wpm, p0, v0) {
+  let s = p0 ? { x: p0.x, y: p0.y, z: p0.z, yaw: p0.yaw, pitch: p0.pitch } : null;
   const v = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+  if (p0 && v0) for (const q in v) v[q] = v0[q] || 0;
   const VA = 44 * D2R, AA = 56 * D2R, DA = 40 * D2R, VP = 1.2 * wpm, AP = 1.5 * wpm, DP = 1.2 * wpm;
   const rot = (cur2, tar, vel, dt) => {
     const e = wrapPi(tar - cur2), vt = Math.abs(e) < 1e-5 ? 0 : Math.sign(e) * Math.min(VA, Math.sqrt(2 * DA * Math.abs(e)));
@@ -506,7 +517,23 @@ function mkShape(wpm) {
 }
 function shaped(dt, route, sh, st) {
   let d = glanceStep(dt, route);
+  const inGL = !!d;
   if (!d) d = route.step(dt);
+  if (d && !inGL && route.skip && route.t < route.Tmove - 0.5) {
+    const w = st.wd || (st.wd = { t: 0, p: d });
+    w.t += dt;
+    if (Math.hypot(d.x - w.p.x, d.y - w.p.y, d.z - w.p.z) > 0.03 * route.wpm || Math.abs(wrapPi(d.yaw - w.p.yaw)) > 0.02 || Math.abs(d.pitch - w.p.pitch) > 0.02) {
+      w.t = 0;
+      w.p = d;
+    } else if (w.t > 1.5) {
+      w.t = 0;
+      w.p = d;
+      if (route.skip()) {
+        st.skips = (st.skips || 0) + 1;
+        d = route.step(0) || d;
+      }
+    }
+  } else if (st.wd) st.wd.t = 0;
   if (d) {
     st.last = d;
   } else {
@@ -589,6 +616,7 @@ const softOn = () => {
     return false;
   }
 };
+let playTk = 0;
 async function play(name, opt = {}) {
   if (softOn() && !opt.force) return false;
   let def;
@@ -604,11 +632,12 @@ async function play(name, opt = {}) {
   fadeT = -1;
   const A = api();
   if (!A) return false;
+  const tk = ++playTk;
   const g = await loadGrid();
-  if (!g) return false;
+  if (!g || tk !== playTk) return false;
   const route = buildRoute(g, def, A.pose());
   loopName = opt.loop ? name : null;
-  const sh = mkShape(g.wpm), st = {};
+  const sh = mkShape(g.wpm, A.pose(), window.__camVel), st = {};
   const preset = { polit: true, roll: 0, step(dt) {
     if (fadeT >= 0) {
       fadeT += dt;
@@ -655,7 +684,7 @@ function onDone() {
 }
 function initPolit(ctx) {
   if (window.__polit) return;
-  import("./kamera.js?v=kam4").then((m) => m.initKamera(ctx)).catch((e) => console.warn("kamera", e));
+  import("./kamera.js?v=kam8").then((m) => m.initKamera(ctx)).catch((e) => console.warn("kamera", e));
   const OBS = !!ctx.OBS;
   const touch = () => {
     lastTouch = nowMs();
@@ -667,8 +696,10 @@ function initPolit(ctx) {
   window.__polit = {
     play: (n, o) => play(n, o || {}),
     stop() {
+      playTk++;
       loopName = null;
       autoOn = false;
+      lastTouch = nowMs();
       const A = api();
       cur = null;
       try {

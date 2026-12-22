@@ -1,0 +1,547 @@
+import { initLive, SLOTS, CHANNEL } from "./ekrany/live.js?v=2";
+const PITCH = 11e-4;
+const VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const FS = `
+uniform sampler2D uMap; uniform vec2 uPix; uniform float uHas, uGlow, uGain, uT; varying vec2 vUv;
+void main(){
+  vec2 g = vUv * uPix; vec2 fw = fwidth(g); float f = max(fw.x, fw.y);
+  float subV = 1.0 - smoothstep(0.07, 0.26, fw.x), rowV = 1.0 - smoothstep(0.22, 0.65, f);
+  vec2 cell = fract(g); float s3 = cell.x * 3.0; float ch = floor(s3); float fx = fract(s3);
+  float wx = smoothstep(0.0, 0.16, fx) * (1.0 - smoothstep(0.80, 0.97, fx));
+  vec3 own = vec3(ch < 0.5 ? 1.0 : 0.0, (ch > 0.5 && ch < 1.5) ? 1.0 : 0.0, ch > 1.5 ? 1.0 : 0.0);
+  vec3 tri = (vec3(0.07) + own * 0.93) * mix(0.35, 1.0, wx) * 2.3;   // середнє ~1: яскравість не просідає при згасанні
+  float wy = smoothstep(0.0, 0.14, cell.y) * (1.0 - smoothstep(0.84, 1.0, cell.y));
+  float gap = mix(1.0, mix(0.35, 1.0, wy) * 1.18, rowV);               // темні міжпіксельні щілини по вертикалі
+  vec3 mask = mix(vec3(1.0), tri, subV) * gap;
+  vec3 c = texture2D(uMap, vUv).rgb;
+  vec3 bloom = texture2D(uMap, vUv, 4.5).rgb;
+  vec3 base = uHas > 0.5 ? c : vec3(0.010, 0.012, 0.016) + 0.012 * vec3(sin(vUv.y * 40.0 + uT) * 0.5 + 0.5);
+  vec3 col = base * mask * uGain + bloom * uGlow * (uHas > 0.5 ? 1.0 : 0.0);
+  vec2 q = vUv - 0.5; col *= 1.0 - 0.35 * dot(q, q);                     // легке віньєтування скла
+  col += (1.0 - uHas) * mask * 0.012;                                    // без контенту: ледь видима сітка
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`;
+const hash = (s) => {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = h * 31 + s.charCodeAt(i) | 0;
+  return Math.abs(h);
+};
+const FF = '"Fixel",system-ui,-apple-system,"Segoe UI",sans-serif';
+async function initEkrany(ctx) {
+  const { THREE, scene, camera, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs, renderer } = ctx;
+  let J;
+  try {
+    const r = await fetch("ny/ekrany_scene.json?v=" + Date.now());
+    if (!r.ok) return;
+    J = await r.json();
+  } catch (e) {
+    return;
+  }
+  const pitch = +(qs && qs.get("ek_pitch")) || PITCH, S = J.S;
+  const cutMode = qs && qs.get("ek_cut");
+  function cutOnce() {
+    const ps = splat && splat.packedSplats;
+    if (!ps || !ps.numSplats) return -1;
+    console.time("ek_cut");
+    const bx = J.screens.map((s) => {
+      const q = new THREE.Quaternion(...s.obb.q).invert(), m = new THREE.Matrix4().makeRotationFromQuaternion(q).elements, c = s.obb.c, h = s.obb.h;
+      const r = Math.hypot(h[0], h[1], h[2]);
+      return { c, h, m, r2: r * r };
+    });
+    const hits = [], v = new THREE.Vector3(), pw = new THREE.Vector3();
+    const W = splat.matrixWorld;
+    const pl = J.screens.map((s) => {
+      const P = s.plate, k = P.w / P.w_m;
+      return { c: P.center, N: P.normal, R: P.right, U: P.up, hw: P.w / 2 + (+(qs && qs.get("ek_pad")) || 0.02) * k, hh: P.h / 2 + (+(qs && qs.get("ek_pad")) || 0.02) * k, dm: (+(qs && qs.get("ek_dm")) || 0.06) * k };
+    });
+    let nOb = 0, nPl = 0;
+    const BACK = !(qs && qs.get("ek_back") === "0");
+    ps.forEachSplat((i, c, s2) => {
+      pw.copy(c);
+      if (W) pw.applyMatrix4(W);
+      for (const p of pl) {
+        const dx = pw.x - p.c[0], dy = pw.y - p.c[1], dz = pw.z - p.c[2];
+        const d = dx * p.N[0] + dy * p.N[1] + dz * p.N[2];
+        const ms = Math.max(s2.x, s2.y, s2.z);
+        if (d > 2 * ms + p.dm || d < 0 && (!BACK || -d > 2 * ms)) continue;
+        const u = dx * p.R[0] + dy * p.R[1] + dz * p.R[2], vv = dx * p.U[0] + dy * p.U[1] + dz * p.U[2];
+        if (Math.abs(u) > p.hw || Math.abs(vv) > p.hh) continue;
+        if (d <= p.dm || d <= 2 * ms) {
+          hits.push(i);
+          nPl++;
+          return;
+        }
+      }
+      for (const b of bx) {
+        const dx = pw.x - b.c[0], dy = pw.y - b.c[1], dz = pw.z - b.c[2];
+        if (dx * dx + dy * dy + dz * dz > b.r2) continue;
+        const e = b.m;
+        const lx = e[0] * dx + e[4] * dy + e[8] * dz, ly = e[1] * dx + e[5] * dy + e[9] * dz, lz = e[2] * dx + e[6] * dy + e[10] * dz;
+        if (Math.abs(lx) <= b.h[0] && Math.abs(ly) <= b.h[1] && Math.abs(lz) <= b.h[2]) {
+          hits.push(i);
+          nOb++;
+          break;
+        }
+      }
+    });
+    if (hits.length) {
+      const set = new Set(hits), cc = new THREE.Vector3(), ss = new THREE.Vector3(), qq = new THREE.Quaternion(), col = new THREE.Color();
+      const rec = [];
+      ps.forEachSplat((i, c, s2, q, o, k) => {
+        if (set.has(i)) rec.push([i, c.clone(), s2.clone(), q.clone(), k.clone()]);
+      });
+      for (const [i, c, s2, q, k] of rec) ps.setSplat(i, c, s2, q, 0, k);
+      ps.needsUpdate = true;
+    }
+    console.timeEnd("ek_cut");
+    window.__ekCutN = hits.length;
+    window.__ekCutPl = nPl;
+    window.__ekCutOb = nOb;
+    return hits.length;
+  }
+  if (cutMode === "sdf") {
+    try {
+      const ed = new SplatEdit({ rgbaBlendMode: SplatEditRgbaBlendMode.MULTIPLY, softEdge: +(qs.get("ek_soft") || 4e-3), sdfSmooth: 0, invert: false });
+      for (const s of J.screens) {
+        const b = new SplatEditSdf({ type: SplatEditSdfType.BOX, radius: 0, opacity: 0, color: new THREE.Color(1, 1, 1) });
+        b.position.set(...s.obb.c);
+        b.scale.set(...s.obb.h);
+        b.quaternion.set(...s.obb.q);
+        ed.add(b);
+      }
+      (splat || scene).add(ed);
+      window.__ekEdit = ed;
+    } catch (e) {
+      console.warn("ekrany edit", e);
+    }
+  } else if (cutMode !== "0") {
+    try {
+      await splat.initialized;
+      const t0 = performance.now(), n = cutOnce();
+      window.__ekCutMs = performance.now() - t0;
+      console.log("ekrany cut", n, "splats", Math.round(window.__ekCutMs), "ms");
+      window.__ekCut = cutOnce;
+    } catch (e) {
+      console.warn("ekrany cut", e);
+    }
+  }
+  const group = new THREE.Group();
+  group.name = "ekrany";
+  const out = [];
+  const LIFT = 0.012;
+  const mkTex = (cv) => {
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.anisotropy = 8;
+    return t;
+  };
+  for (const s of J.screens) {
+    const P = s.plate, asp = P.w / P.h, H = P.h > P.w ? 640 : 360, W = Math.round(H * asp);
+    const cv = document.createElement("canvas");
+    cv.width = W;
+    cv.height = H;
+    const g = cv.getContext("2d");
+    const tex = mkTex(cv);
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: VS,
+      fragmentShader: FS,
+      toneMapped: false,
+      depthWrite: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      uniforms: { uMap: { value: tex }, uPix: { value: new THREE.Vector2(Math.round(P.w_m / pitch), Math.round(P.h_m / pitch)) }, uHas: { value: 1 }, uGlow: { value: 0.22 }, uGain: { value: 1 }, uT: { value: 0 } }
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(P.w, P.h), mat);
+    mesh.name = "ekran_" + s.idx;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 3;
+    mesh.matrixAutoUpdate = false;
+    const R = new THREE.Vector3(...P.right), U = new THREE.Vector3(...P.up), N = new THREE.Vector3(...P.normal);
+    mesh.matrix.makeBasis(R, U, N).setPosition(P.center[0] + N.x * LIFT, P.center[1] + N.y * LIFT, P.center[2] + N.z * LIFT);
+    mesh.matrixWorldNeedsUpdate = true;
+    mesh.onBeforeRender = () => {
+      rec.seen = performance.now();
+    };
+    group.add(mesh);
+    if (!(qs && qs.get("ek_frame") === "0")) {
+      const fw = (+(qs && qs.get("ek_frame_w")) || 0.012) * (P.w / P.w_m), a = P.w / 2, b = P.h / 2, sh = new THREE.Shape([[-a, -b], [a, -b], [a, b], [-a, b]].map((q) => new THREE.Vector2(...q)));
+      sh.holes.push(new THREE.Path([[-a + fw, -b + fw], [-a + fw, b - fw], [a - fw, b - fw], [a - fw, -b + fw]].map((q) => new THREE.Vector2(...q))));
+      const fr = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: 723726, toneMapped: false, fog: false }));
+      fr.name = "ekran_ramka_" + s.idx;
+      fr.matrixAutoUpdate = false;
+      fr.matrix.makeBasis(R, U, N).setPosition(P.center[0] + N.x * (LIFT + 0.05), P.center[1] + N.y * (LIFT + 0.05), P.center[2] + N.z * (LIFT + 0.05));
+      fr.matrixWorldNeedsUpdate = true;
+      group.add(fr);
+    }
+    const rec = { idx: s.idx, name: s.name, slot: s.slot, mesh, mat, cv, g, tex, seen: 0, last: 0, W, H, kind: s.slot === "chat" ? "chat" : "stub", gain: 1 };
+    out.push(rec);
+  }
+  const hc = document.createElement("canvas");
+  hc.width = hc.height = 64;
+  {
+    const x = hc.getContext("2d"), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, "rgba(255,255,255,0.55)");
+    gr.addColorStop(0.5, "rgba(255,255,255,0.18)");
+    gr.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = gr;
+    x.fillRect(0, 0, 64, 64);
+  }
+  const htex = new THREE.CanvasTexture(hc);
+  const halos = [], lightS = [];
+  let glowEd = null;
+  try {
+    if (SplatEdit && splat && !(qs && qs.get("ek_glow") === "0")) {
+      glowEd = new SplatEdit({ rgbaBlendMode: SplatEditRgbaBlendMode.MULTIPLY, softEdge: 1.6, sdfSmooth: 0 });
+      splat.add(glowEd);
+    }
+  } catch (e) {
+    glowEd = null;
+  }
+  for (const s of J.screens) {
+    const P = s.plate, N = new THREE.Vector3(...P.normal), R = new THREE.Vector3(...P.right), Up = new THREE.Vector3(...P.up);
+    const hm = new THREE.Mesh(new THREE.PlaneGeometry(P.w * 1.7, P.h * 1.7), new THREE.MeshBasicMaterial({ map: htex, color: new THREE.Color(0.55, 0.68, 1), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false }));
+    hm.matrixAutoUpdate = false;
+    hm.matrix.makeBasis(R, Up, N).setPosition(P.center[0] + N.x * LIFT * 3, P.center[1] + N.y * LIFT * 3, P.center[2] + N.z * LIFT * 3);
+    hm.matrixWorldNeedsUpdate = true;
+    hm.renderOrder = 3.5;
+    hm.frustumCulled = false;
+    group.add(hm);
+    halos.push(hm);
+    if (glowEd) {
+      const sd = new SplatEditSdf({ type: "sphere", radius: Math.max(P.w, P.h) * 0.7, color: new THREE.Color(1, 1, 1), opacity: 1 });
+      sd.position.set(P.center[0] + N.x * 0.35, P.center[1] + N.y * 0.35, P.center[2] + N.z * 0.35);
+      glowEd.add(sd);
+      lightS.push(sd);
+    }
+  }
+  const NK = { day: 0, evening: 0.6, night: 1 };
+  let nk = 0, nkT = 0, nkRaf = 0;
+  const applyNk = (k) => {
+    nk = k;
+    for (const r of out) {
+      r.mat.uniforms.uGain.value = (1 + 0.45 * k) * r.gain;
+      r.mat.uniforms.uGlow.value = (0.22 + 0.4 * k) * r.gain * r.gain;
+    }
+    for (const h of halos) h.material.opacity = 0.5 * k;
+    for (const sd of lightS) {
+      const g = 0.55 * k;
+      sd.color.setRGB(1 + g * 0.55, 1 + g * 0.8, 1 + g * 1.25);
+    }
+  };
+  const stepNk = () => {
+    nkRaf = 0;
+    const d = nkT - nk;
+    if (Math.abs(d) < 5e-3) {
+      applyNk(nkT);
+      return;
+    }
+    applyNk(nk + d * 0.12);
+    nkRaf = requestAnimationFrame(stepNk);
+  };
+  const setNk = (st) => {
+    nkT = NK[st] !== void 0 ? NK[st] : 0;
+    if (!nkRaf) nkRaf = requestAnimationFrame(stepNk);
+  };
+  window.addEventListener("lightchange", (e) => setNk(e.detail && e.detail.state));
+  setNk(window.__light ? window.__light.state : "day");
+  scene.add(group);
+  if (qs && qs.get("ek_tint") === "1") for (const s of J.screens) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial({ color: 16711935, wireframe: true }));
+    m.position.set(...s.obb.c);
+    m.scale.set(...s.obb.h);
+    m.quaternion.set(...s.obb.q);
+    group.add(m);
+  }
+  const chat = [];
+  let chatDirty = true;
+  const addMsg = (nick, text) => {
+    nick = String(nick || "").trim().slice(0, 24);
+    text = String(text || "").replace(/\s+/g, " ").trim().slice(0, 240);
+    if (!text && !nick) return;
+    chat.push({ nick, text, col: `hsl(${hash(nick) % 360},70%,68%)` });
+    while (chat.length > 40) chat.shift();
+    chatDirty = true;
+  };
+  const fromRow = (ro) => {
+    try {
+      const nk2 = ro.querySelector(".nk"), nick = nk2 ? nk2.textContent : "";
+      let t = "";
+      const t2 = ro.querySelector(".t2");
+      let n = t2 ? t2.nextSibling : null;
+      if (!n) t = ro.textContent.replace(nick, "").replace(/^\s*:\s*/, "");
+      else for (; n; n = n.nextSibling) t += n.nodeType === 3 ? n.textContent : n.tagName === "IMG" ? (n.alt || "") + " " : n.textContent || "";
+      addMsg(nick, t);
+    } catch (e) {
+    }
+  };
+  try {
+    document.querySelectorAll("#efChat .rows .ro").forEach((r) => {
+      if (!r.classList.contains("out")) fromRow(r);
+    });
+  } catch (e) {
+  }
+  const hook = () => {
+    const f = window.__c3push;
+    if (typeof f === "function" && !f.__ek) {
+      const w = function(ro, t0) {
+        try {
+          fromRow(ro);
+        } catch (e) {
+        }
+        return f.apply(this, arguments);
+      };
+      w.__ek = 1;
+      window.__c3push = w;
+    }
+  };
+  hook();
+  const hk = setInterval(hook, 1e3);
+  const wrapText = (g, text, maxW) => {
+    const words = text.split(" "), lines = [];
+    let cur = "";
+    for (const w of words) {
+      const t = cur ? cur + " " + w : w;
+      if (g.measureText(t).width > maxW && cur) {
+        lines.push(cur);
+        cur = w;
+      } else cur = t;
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  };
+  function drawChat(r, now) {
+    const { g, W, H } = r;
+    g.fillStyle = "#0e0e10";
+    g.fillRect(0, 0, W, H);
+    const hh = Math.round(W * 0.115);
+    g.fillStyle = "#18181b";
+    g.fillRect(0, 0, W, hh);
+    g.fillStyle = "#9146ff";
+    g.fillRect(0, hh - 3, W, 3);
+    g.textBaseline = "middle";
+    g.fillStyle = "#efeff1";
+    g.font = `700 ${Math.round(hh * 0.5)}px ${FF}`;
+    g.textAlign = "center";
+    g.fillText("ЧАТ  thetremba", W / 2, hh / 2);
+    g.textAlign = "left";
+    g.textBaseline = "alphabetic";
+    const fs = Math.round(W * 0.062), lh = Math.round(fs * 1.32), pad = Math.round(W * 0.05);
+    let y = H - pad;
+    if (!chat.length) {
+      g.fillStyle = "rgba(239,239,241,.55)";
+      g.font = `500 ${fs}px ${FF}`;
+      g.fillText(Math.floor(now / 600) % 2 ? "чекаємо повідомлень…" : "чекаємо повідомлень_", pad, hh + lh * 1.4);
+      return;
+    }
+    for (let i = chat.length - 1; i >= 0 && y > hh + lh; i--) {
+      const m = chat[i];
+      g.font = `700 ${fs}px ${FF}`;
+      const pw = g.measureText(m.nick + ": ").width;
+      g.font = `500 ${fs}px ${FF}`;
+      const lns = wrapText(g, m.text || " ", W - pad * 2 - pw);
+      const yy = y - (lns.length - 1) * lh;
+      g.font = `700 ${fs}px ${FF}`;
+      g.fillStyle = m.col;
+      g.fillText(m.nick + ":", pad, yy);
+      g.font = `500 ${fs}px ${FF}`;
+      g.fillStyle = "#efeff1";
+      lns.forEach((l, k) => g.fillText(l, pad + pw, yy + k * lh));
+      y = yy - lh * 1.15;
+    }
+  }
+  const PAL = [["#ffb060", "#7a4bff", "#2b6bff"], ["#8a5cff", "#ff8a4d", "#3dd9ff"], ["#ff7a59", "#5b6bff", "#b45cff"], ["#ffc27a", "#4d7bff", "#9a4dff"]];
+  function drawStub(r, now) {
+    const { g, W, H } = r, t = now / 1e3, P = PAL[r.idx % PAL.length], m = Math.max(W, H);
+    g.globalCompositeOperation = "source-over";
+    g.fillStyle = "#07060c";
+    g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = "lighter";
+    for (let k = 0; k < 4; k++) {
+      const ph = r.idx * 1.7 + k * 1.9, x = W * (0.5 + 0.38 * Math.sin(t * (0.07 + k * 0.021) + ph)), y = H * (0.5 + 0.36 * Math.cos(t * (0.055 + k * 0.017) + ph * 1.3)), rad = m * (0.42 + 0.1 * Math.sin(t * 0.1 + ph));
+      const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+      gr.addColorStop(0, P[k % 3] + "66");
+      gr.addColorStop(0.5, P[k % 3] + "1c");
+      gr.addColorStop(1, P[k % 3] + "00");
+      g.fillStyle = gr;
+      g.fillRect(0, 0, W, H);
+    }
+    g.globalCompositeOperation = "source-over";
+    const v = g.createRadialGradient(W / 2, H / 2, m * 0.25, W / 2, H / 2, m * 0.75);
+    v.addColorStop(0, "rgba(0,0,0,0)");
+    v.addColorStop(1, "rgba(0,0,0,.55)");
+    g.fillStyle = v;
+    g.fillRect(0, 0, W, H);
+    g.textAlign = "right";
+    g.textBaseline = "alphabetic";
+    g.font = `500 ${Math.round(Math.min(W, H) * 0.045)}px ${FF}`;
+    g.fillStyle = "rgba(255,255,255,.38)";
+    g.fillText("thetremba", W - W * 0.05, H - H * 0.05);
+    g.textAlign = "left";
+  }
+  function dimByLum(r) {
+    try {
+      const c = document.createElement("canvas");
+      c.width = c.height = 16;
+      const x = c.getContext("2d");
+      x.drawImage(r.cv, 0, 0, 16, 16);
+      const d = x.getImageData(0, 0, 16, 16).data;
+      let L = 0;
+      for (let i = 0; i < d.length; i += 4) L += Math.pow((0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255, 2.2);
+      r.gain = Math.min(1, Math.max(0.3, 0.25 / Math.max(0.01, L / 256)));
+      applyNk(nk);
+    } catch (e) {
+      console.warn("ekrany dim", e);
+    }
+  }
+  const loadYT = (r) => {
+    const im = new Image();
+    im.onload = () => {
+      const s = Math.max(r.W / im.width, r.H / im.height);
+      const w = im.width * s, h = im.height * s;
+      r.g.fillStyle = "#fff";
+      r.g.fillRect(0, 0, r.W, r.H);
+      r.g.drawImage(im, (r.W - w) / 2, 0, w, h);
+      dimByLum(r);
+      r.tex.needsUpdate = true;
+      r.ext = true;
+    };
+    im.src = "ekrany/yt_tremba.jpg";
+  };
+  for (const r of out) if (/YouTube/i.test(r.slot)) {
+    r.kind = "yt";
+    loadYT(r);
+  }
+  const slides = out.filter((r) => r.idx === 1 || r.idx === 4);
+  if (slides.length && !(qs && qs.get("ek_slides") === "0")) fetch("ekrany/yt.json").then((r) => r.ok ? r.json() : []).then((L) => {
+    L = (L || []).filter((v) => /^[\w-]{11}$/.test(v.id));
+    if (!L.length) return;
+    const show = (r, n) => {
+      const im = new Image();
+      im.onload = () => {
+        const s = Math.max(r.W / im.width, r.H / im.height), w = im.width * s, h = im.height * s;
+        r.g.globalCompositeOperation = "source-over";
+        r.g.globalAlpha = 1;
+        r.g.drawImage(im, (r.W - w) / 2, (r.H - h) / 2, w, h);
+        r.kind = "yt";
+        r.ext = true;
+        dimByLum(r);
+        r.tex.needsUpdate = true;
+      };
+      im.src = "ekrany/th/" + L[n % L.length].id + ".jpg";
+    };
+    slides.forEach((r, k) => {
+      let n = k * (L.length >> 1);
+      show(r, n);
+      setInterval(() => {
+        if (!document.hidden && performance.now() - r.seen < 2e3) show(r, ++n);
+      }, 14e3 + k * 3e3);
+    });
+  }).catch(() => {
+  });
+  let live = null;
+  if (qs && qs.get("ek_live") === "1") try {
+    live = initLive({ THREE, renderer, camera, qs, screens: out.map((r, i) => ({ idx: r.idx, kind: SLOTS[r.idx], mesh: r.mesh, plate: J.screens[i].plate, halo: halos[i], lift: LIFT })) });
+  } catch (e) {
+    console.warn("ekrany live", e);
+  }
+  const streams = out.filter((r) => SLOTS[r.idx] === "stream");
+  let pvT = 0, pvGone = false;
+  const pvOff = () => {
+    for (const r of streams) if (r.pv) {
+      r.pv = false;
+      r.ext = false;
+      r.gain = 1;
+      r.last = 0;
+      applyNk(nk);
+    }
+  };
+  const isLive = () => {
+    if (qs && qs.get("ek_live_live") === "1") return Promise.resolve(true);
+    try {
+      const c = window.__cardInfo && window.__cardInfo();
+      if (c && c.show) return Promise.resolve(!!c.live);
+    } catch (e) {
+    }
+    return fetch("https://decapi.me/twitch/uptime/" + CHANNEL, { cache: "no-store" }).then((r) => r.ok ? r.text() : "").then((t) => /^\d+\s+(second|minute|hour|day|week)/i.test(String(t).trim())).catch(() => false);
+  };
+  const preview = () => {
+    if (document.hidden) return;
+    isLive().then((on) => {
+      if (pvGone) return;
+      if (!on) {
+        pvOff();
+        return;
+      }
+      const im = new Image();
+      im.crossOrigin = "anonymous";
+      im.onload = () => {
+        if (pvGone) return;
+        for (const r of streams) {
+          const s = Math.max(r.W / im.width, r.H / im.height), w = im.width * s, h = im.height * s;
+          r.g.globalCompositeOperation = "source-over";
+          r.g.drawImage(im, (r.W - w) / 2, (r.H - h) / 2, w, h);
+          r.pv = r.ext = true;
+          dimByLum(r);
+          r.tex.needsUpdate = true;
+        }
+      };
+      im.src = `https://static-cdn.jtvnw.net/previews-ttv/live_user_${CHANNEL}-640x360.jpg?t=${Math.floor(Date.now() / 6e4)}`;
+    });
+  };
+  if (streams.length && !(qs && qs.get("ek_live") === "0")) {
+    preview();
+    pvT = setInterval(preview, 6e4);
+  }
+  let last = 0, frames = 0, fpsT = performance.now(), fps = 0;
+  const tick = () => {
+    requestAnimationFrame(tick);
+    const now = performance.now();
+    frames++;
+    if (now - fpsT > 1e3) {
+      fps = frames * 1e3 / (now - fpsT);
+      frames = 0;
+      fpsT = now;
+    }
+    for (const r of out) {
+      r.mat.uniforms.uT.value = now / 1e3;
+      if (now - r.seen > 600 || r.ext) continue;
+      if (r.kind === "chat") {
+        if (chatDirty || now - r.last > 1e3) {
+          drawChat(r, now);
+          r.tex.needsUpdate = true;
+          r.last = now;
+        }
+      } else if (r.kind === "stub" && now - r.last > 70) {
+        drawStub(r, now);
+        r.tex.needsUpdate = true;
+        r.last = now;
+      }
+    }
+    chatDirty = false;
+  };
+  requestAnimationFrame(tick);
+  const api = { screens: out, group, J, live, setContent(i, texture) {
+    const r = out[i];
+    if (!r) return;
+    r.ext = !!texture;
+    r.mat.uniforms.uMap.value = texture || r.tex;
+  }, setHas(i, v) {
+    out[i].mat.uniforms.uHas.value = v ? 1 : 0;
+  }, chatPush: addMsg, stats: () => ({ fps, n: out.length, chat: chat.length }), dispose() {
+    pvGone = true;
+    clearInterval(hk);
+    clearInterval(pvT);
+    if (live) live.dispose();
+    scene.remove(group);
+  } };
+  window.__ekrany = api;
+  return api;
+}
+export {
+  initEkrany
+};

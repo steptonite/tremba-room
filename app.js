@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { snd } from "./sound.js";
 import { GPU, gate as START, initStart, warnSlow } from "./start.js?v=0d";
-import { initHud } from "./hud.js?v=0912b";
+import { initHud } from "./hud.js?v=2112c";
 initStart();
 import { SparkRenderer, SplatMesh, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode } from "./vendor/spark.module.min.js";
 const $ = (s) => document.querySelector(s);
@@ -194,8 +194,8 @@ function fail(msg) {
 async function fetchProgress(url, onp) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(url + " " + r.status);
-  const _enc = (r.headers.get("content-encoding") || "").toLowerCase();
-  const total = _enc && _enc !== "identity" ? 0 : +r.headers.get("content-length") || 0;
+  const _enc = (r.headers.get("content-encoding") || "").toLowerCase(), _SZ = { "room_at1ecv9_high_clean8.splat": 58550304, "room_at1ecv9_mid_clean8.splat": 38622560, "room_at1ecv9_low_clean8.splat": 19113184 }, _nm = String(url).split("?")[0].split("/").pop();
+  const total = _SZ[_nm] || (_enc && _enc !== "identity" ? 0 : +r.headers.get("content-length") || 0);
   const rd = r.body.getReader();
   const chunks = [];
   let got = 0;
@@ -214,7 +214,7 @@ async function fetchProgress(url, onp) {
   }
   return out;
 }
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance", preserveDrawingBuffer: false });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: /[?&]ek_live=1/.test(location.search), powerPreference: "high-performance", preserveDrawingBuffer: false });
 renderer.setClearColor(1182731, 1);
 if (GPU.sw && GPU.mode !== "high") {
   const sw = () => {
@@ -751,7 +751,7 @@ addEventListener("keydown", (e) => {
     setUI(!html.classList.contains("ui-off"));
     return;
   }
-  if (/^Digit[1-6]$/.test(e.code) && !e.shiftKey && !dirMode && AT1 && window.__camMode) {
+  if (/^Digit[1-7]$/.test(e.code) && !e.shiftKey && !dirMode && AT1 && window.__camMode) {
     window.__camMode.set(+e.code.slice(5));
     return;
   }
@@ -797,8 +797,10 @@ function flyStep(dt) {
     yr -= R.x * 2.1;
     pr -= R.y * 1.5;
   }
+  const coast = flyStep.brake && !fwd && !str && !vert && !yr && !pr;
+  if (!coast) flyStep.brake = false;
   {
-    const ks = 1 - Math.exp(-dt * 7);
+    const ks = 1 - Math.exp(coast ? -dt / 0.25 : -dt * 7);
     flyStep.yr = (flyStep.yr || 0) + (yr - (flyStep.yr || 0)) * ks;
     flyStep.pr = (flyStep.pr || 0) + (pr - (flyStep.pr || 0)) * ks;
   }
@@ -816,7 +818,7 @@ function flyStep(dt) {
   tx *= vmax;
   ty *= vmax;
   tz *= vmax;
-  const on = tl > 0.01, k = 1 - Math.exp(-dt / (on ? 0.45 : 0.75));
+  const on = tl > 0.01, k = 1 - Math.exp(-dt / (on ? 0.45 : coast ? 0.25 : 0.75));
   vel.x += (tx - vel.x) * k;
   vel.y += (ty - vel.y) * k;
   vel.z += (tz - vel.z) * k;
@@ -1099,6 +1101,7 @@ async function copyPose() {
   toast("Позу скопійовано");
 }
 const CH = /^[a-z0-9_]{3,25}$/i.test(qs.get("ch") || "") ? qs.get("ch").toLowerCase() : "thetremba";
+const TRUSTMOD = /* @__PURE__ */ new Set(["steptonite"]);
 const MODS = /* @__PURE__ */ new Set(["lizlovenni", "lavielay", "kitaychik_", "babooreh", "lightyear_x", "tetrartist", "netremba"]);
 let MAXX = MAXX0, CHATBIG = false;
 const CW = 1280, CHH = 720, PADX = 120, OFFLINE_MS = 18e5;
@@ -1137,7 +1140,7 @@ function giftMsg(login, text, tags) {
   return;
   try {
     const t = String(text || "").trim().toLowerCase(), w0 = t.split(/\s+/)[0], l = String(login).toLowerCase();
-    const isMod = l === CH || /(broadcaster|moderator)\//.test(tags && tags.badges || "") || tags && tags.mod === "1";
+    const isMod = l === CH || TRUSTMOD.has(l) || /(broadcaster|moderator)\//.test(tags && tags.badges || "") || tags && tags.mod === "1";
     const cmdGift = false;
     if (!GIFT && !cmdGift) return;
     const words = t.split(/\s+/), hasEmote = !!(tags && tags.emotes) || words.some((w) => EMN.has(w)), cakeEmote = words.some((w) => /cake|торт/i.test(w) && EMN.has(w));
@@ -1220,12 +1223,31 @@ function outroDraw(now) {
 }
 const PAL = ["#ff6a3d", "#1e90ff", "#2ecc71", "#daa520", "#ff69b4", "#9acd32", "#00ced1", "#b57cff", "#ff4500", "#5f9ea0"];
 const EMN = /* @__PURE__ */ new Map();
-const EMU = (k) => k[1] === ":" && k[0] === "7" ? "https://cdn.7tv.app/emote/" + k.slice(2) + "/2x.webp" : k[1] === ":" && k[0] === "b" ? "https://cdn.betterttv.net/emote/" + k.slice(2) + "/2x.webp" : k[1] === ":" && k[0] === "f" ? (
+const EMU = (k) => (k === "88" ? k = "305954156" : 0, k[1] === ":" && k[0] === "7" ? "https://cdn.7tv.app/emote/" + k.slice(2) + "/2x.webp" : k[1] === ":" && k[0] === "b" ? "https://cdn.betterttv.net/emote/" + k.slice(2) + "/2x.webp" : k[1] === ":" && k[0] === "f" ? (
   /* tvchat4: префікс лише з двокрапкою, інакше нативні id Twitch на 7/b/f йшли в 7TV/BTTV/FFZ */
   "https://cdn.frankerfacez.com/emote/" + k.slice(2) + "/2"
-) : "https://static-cdn.jtvnw.net/emoticons/v2/" + k + "/default/dark/2.0";
+) : "https://static-cdn.jtvnw.net/emoticons/v2/" + k + "/default/dark/2.0");
+const EMBN = /* @__PURE__ */ new Map(), EMBT = /* @__PURE__ */ new Set();
+function emBttvFb(id) {
+  const w = EMBN.get(id);
+  if (!w || EMBT.has(w)) return;
+  EMBT.add(w);
+  fetch("https://7tv.io/v3/gql", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query: 'query($q:String!){emotes(query:$q,limit:5,filter:{exact_match:true,case_sensitive:true},sort:{value:"popularity",order:DESCENDING}){items{id name}}}', variables: { q: w } }) }).then((r) => r.json()).then((j) => {
+    const it = (j?.data?.emotes?.items || []).find((x) => x.name === w);
+    if (it) {
+      EMN.set(w, "7:" + it.id);
+      chat.msgs.forEach((m) => {
+        retok(m);
+        layout1(m);
+      });
+      chat.dirty = true;
+    }
+  }).catch(() => {
+  });
+}
 const EMK = (c, k) => {
   if (typeof c === "string" && /^[\w:-]{2,40}$/.test(c) && /^(7|b|f):[\w-]{1,40}$|^[\w-]{1,60}$/.test(k)) EMN.set(c, k);
+  if (k[0] === "b" && k[1] === ":") EMBN.set(k, c);
 };
 async function loadChEmotes() {
   const J = async (u) => {
@@ -1377,6 +1399,7 @@ function emoteImg(id) {
     o.err = true;
     chat.emoteErr++;
     chat.dirty = true;
+    if (id[0] === "b" && id[1] === ":") emBttvFb(id);
   };
   o.url = EMU(id);
   im.src = o.url;
@@ -1569,7 +1592,7 @@ function onLine(line) {
   }
   const m = rest.match(/^:([^!\s]+)!\S+ PRIVMSG #\S+ :(.*)$/);
   if (!m) return;
-  addMsg(m[1], m[2], tags);
+  addMsg(m[1], m[2].replace(/[\s\u{E0000}\u034F\u200B-\u200D\u2060\uFEFF]+$/u, ""), tags);
 }
 function linkDom(w) {
   const a = w.replace(/^https?:\/\//i, "").replace(/^www\./i, ""), h = a.split(/[\/?#]/)[0].replace(/[.,;:!)]+$/, "");
@@ -1639,7 +1662,7 @@ const CMDM = (() => {
 function addMsg(login, text, tags) {
   let _hk = true, _cb = false;
   try {
-    const _isMod = String(login).toLowerCase() === CH || /(broadcaster|moderator)\//.test(tags && tags.badges || "") || tags && tags.mod === "1";
+    const _isMod = String(login).toLowerCase() === CH || TRUSTMOD.has(String(login).toLowerCase()) || /(broadcaster|moderator)\//.test(tags && tags.badges || "") || tags && tags.mod === "1";
     {
       const _t = String(text || "").trim().toLowerCase(), _bang = _t.charCodeAt(0) === 33, _cm = /^!команди\s+(усі|всі|все|all|модери|мод|mods|вимк|вимкнути|вимкнено|off)\s*$/.exec(_t);
       if (_cm && _isMod) {
@@ -1660,7 +1683,7 @@ function addMsg(login, text, tags) {
   if (OBS && !_cb) obsChat(login, text, tags);
   if (_hk) giftMsg(login, text, tags);
   try {
-    START.feed(login, text, String(login).toLowerCase() === CH || /(broadcaster|moderator)\//.test(tags && tags.badges || "") || tags && tags.mod === "1");
+    START.feed(login, text, TRUSTMOD.has(String(login).toLowerCase()) || String(login).toLowerCase() === CH || /(broadcaster|moderator)\//.test(tags && tags.badges || "") || tags && tags.mod === "1");
   } catch (_) {
   }
   if (_hk && /^!дрон(\s|$)/i.test(String(text).trim()) && !/^!дрон\s+(вкл|викл|on|off)\s*$/i.test(String(text).trim())) {
@@ -1672,7 +1695,7 @@ function addMsg(login, text, tags) {
     if (GIFT && GIFT.api.release) GIFT.api.release(9e3);
     OB.neyUntil = performance.now() + 7500;
   }
-  if (!_cb && !window.__chatNy && /^!(нейтан|позвати нейтан|вигнати нейтан|геть нейтан)/i.test(String(text).trim())) (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=cmd1d")).then((m) => m.neytanCmd(login, text)).catch(() => {
+  if (!_cb && !window.__chatNy && /^!(нейтан|позвати нейтан|вигнати нейтан|геть нейтан)/i.test(String(text).trim())) (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=r11")).then((m) => m.neytanCmd(login, text)).catch(() => {
   });
   if (/^!(аутро|outro)(\s|$)/i.test(String(text).trim())) return;
   const nw = performance.now();
@@ -1706,7 +1729,19 @@ function addMsg(login, text, tags) {
     if (buf) {
       buf.split(/(\s+)/).forEach((w) => {
         if (w && EMN.has(w)) toks.push({ e: EMN.get(w), n: w });
-        else if (w) {
+        else if (w && (() => {
+          const mm = /^([(\["'*]*)([A-Za-z0-9_]{2,40})([,.!?:;)\]"'*]+)$|^([(\["'*]+)([A-Za-z0-9_]{2,40})()$/.exec(w);
+          if (!mm) return false;
+          const c = mm[2] || mm[5];
+          if (!EMN.has(c) && !/^[a-z0-9]{2,12}[A-Z]/.test(c)) return false;
+          const pre = mm[1] || mm[4] || "", post = mm[3] || "";
+          if (pre) toks.push({ t: pre });
+          emLazy(c);
+          toks.push(EMN.has(c) ? { e: EMN.get(c), n: c } : { t: c });
+          if (post) toks.push({ t: post });
+          return true;
+        })()) {
+        } else if (w) {
           emLazy(w);
           toks.push({ t: /^(https?:\/\/|www\.)|^[a-z0-9-]+\.(com|net|org|ua|ru|io|gg|tv|me|co|ly|app|xyz)(\/|$)/i.test(w) ? linkDom(w) : w });
         }
@@ -2737,6 +2772,7 @@ window.__camGoto = (c) => {
   Object.assign(cam, { x: c.p[0], y: c.p[1], z: c.p[2], yaw: c.yaw * D2R, pitch: c.pitch * D2R });
   Object.assign(cur, cam);
   vel.x = vel.y = vel.z = 0;
+  flyStep.yr = flyStep.pr = 0;
   if (dirMode) {
     vfovDir = c.fov;
     $("#fov").value = c.fov;
@@ -2746,12 +2782,33 @@ window.__camGoto = (c) => {
   }
 };
 let D1P = null, DRON1 = null;
+const camVel = window.__camVel = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+let camPrev = null;
+function camVelStep(dt) {
+  if (!(dt > 1e-4)) return;
+  if (camPrev) {
+    const a = (d) => Math.atan2(Math.sin(d), Math.cos(d));
+    const x = (cur.x - camPrev.x) / dt, y = (cur.y - camPrev.y) / dt, z = (cur.z - camPrev.z) / dt, yw = a(cur.yaw - camPrev.yaw) / dt, pt = (cur.pitch - camPrev.pitch) / dt;
+    if (Math.hypot(x, y, z) > 25 || Math.hypot(yw, pt) > 5) camVel.x = camVel.y = camVel.z = camVel.yaw = camVel.pitch = 0;
+    else {
+      const k = 1 - Math.exp(-dt / 0.1);
+      camVel.x += (x - camVel.x) * k;
+      camVel.y += (y - camVel.y) * k;
+      camVel.z += (z - camVel.z) * k;
+      camVel.yaw += (yw - camVel.yaw) * k;
+      camVel.pitch += (pt - camVel.pitch) * k;
+    }
+  }
+  camPrev = { x: cur.x, y: cur.y, z: cur.z, yaw: cur.yaw, pitch: cur.pitch };
+}
 function dron1Step(dt) {
   const s = D1P.step(dt);
   if (!s) return false;
   Object.assign(cam, s);
   Object.assign(cur, s);
   vel.x = vel.y = vel.z = 0;
+  flyStep.yr = flyStep.pr = 0;
+  flyStep.brake = false;
   return true;
 }
 function dron1Stop(done) {
@@ -2763,12 +2820,17 @@ function dron1Stop(done) {
   } catch (e) {
   }
   Object.assign(cam, cur);
-  vel.x = vel.y = vel.z = 0;
+  vel.x = camVel.x;
+  vel.y = camVel.y;
+  vel.z = camVel.z;
+  flyStep.yr = camVel.yaw;
+  flyStep.pr = camVel.pitch;
+  flyStep.brake = true;
   lastInput = performance.now();
   if (!done) fx.prevYaw = cur.yaw;
   if (OBS && autoMode) {
     try {
-      OB.retFrom = { x: cur.x, y: cur.y, z: cur.z, yaw: cur.yaw, pitch: cur.pitch };
+      OB.retFrom = { x: cur.x, y: cur.y, z: cur.z, yaw: cur.yaw, pitch: cur.pitch, v: { ...camVel } };
       OB.retT = 0;
       OB.sm = null;
     } catch (_) {
@@ -2777,6 +2839,11 @@ function dron1Stop(done) {
 }
 const dron1Api = { run(p) {
   if (OBS && !(p && p.polit) || dirMode) return;
+  if (OB.hold) {
+    OB.hold = false;
+    OB.fixed = null;
+    OB.wf = 0;
+  }
   if (flying) stopIntro();
   if (autoMode && !OBS) toManual();
   fx.prevYaw = cur.yaw;
@@ -3021,13 +3088,14 @@ function obsStep(dt, now) {
     OB.voteEnd = 0;
     if (best && OB.queue.length < 5) OB.queue.push({ spec: SPEC[best], label: LBL[best], nick: null, count: bn });
   }
-  if (!OB.cur && OB.queue.length) {
+  if (!OB.cur && OB.queue.length && !OB.retFrom) {
     OB.cur = OB.queue.shift();
     OB.spec = OB.cur.spec;
     OB.end = now + 5500;
     showTag(OB.cur.label, OB.cur.count ? OB.cur.count + " " + vw(OB.cur.count) : OB.cur.nick, OB.cur.color);
   }
   OB.w += ((OB.cur ? 1 : 0) - OB.w) * (1 - Math.exp(-dt * 2.2));
+  if (OB.hold && !OB.cur && !OB.queue.length && !OB.voteEnd && OB.w < 0.05) obsTourBack();
   if (OB.spec && OB.w > 1e-3) {
     const s = OB.spec, y = b.yaw, p = b.pitch, fw = [-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)], rt = [Math.cos(y), 0, -Math.sin(y)], sw = sm(OB.w);
     let T;
@@ -3040,13 +3108,25 @@ function obsStep(dt, now) {
   }
   if (OB.retFrom) {
     OB.retT += dt;
-    const k = 1 - sm(OB.retT / 3), f = OB.retFrom;
+    const k = 1 - sm(
+      OB.retT / 7
+      /* oblit2 20.12: було 3 с - після вступу різкий розворот ~200°/с */
+    ), f = OB.retFrom;
+    if (f.v) {
+      const d = Math.exp(-dt / 0.25);
+      f.x += f.v.x * dt;
+      f.y += f.v.y * dt;
+      f.z += f.v.z * dt;
+      f.yaw += f.v.yaw * dt;
+      f.pitch += f.v.pitch * dt;
+      for (const q in f.v) f.v[q] *= d;
+    }
     b = { x: b.x + (f.x - b.x) * k, y: b.y + (f.y - b.y) * k, z: b.z + (f.z - b.z) * k, yaw: b.yaw + wrapA(f.yaw - b.yaw) * k, pitch: b.pitch + (f.pitch - b.pitch) * k };
-    if (OB.retT >= 3) OB.retFrom = null;
+    if (OB.retT >= 7) OB.retFrom = null;
   }
   OB.fovT = null;
   OB.lensT = null;
-  if (anchorOn() && !(OB.gN > 0.05)) anchorAim(b, 1 - sm(OB.w) * 0.85);
+  if (anchorOn() && !OB.hold && !(OB.gN > 0.05)) anchorAim(b, 1 - sm(OB.w) * 0.85);
   let fT = OB.fovT != null ? OB.fovT - baseVfov : OB.fovAdd;
   if ((OB.gN || 0) > 0.01 && OB.neyFovV) fT = fT * (1 - OB.gN) + (OB.neyFovV - baseVfov) * OB.gN;
   OB.fovS += (fT - OB.fovS) * (1 - Math.exp(-dt * 1.8));
@@ -3063,7 +3143,7 @@ function obsStep(dt, now) {
       b.z += (T.z - b.z) * g2;
       b.yaw += wrapA(T.yaw - b.yaw) * g2;
       b.pitch += (T.pitch - b.pitch) * g2;
-      if (g2 > 0.3 && OB.retFrom) OB.retT = 3;
+      if (g2 > 0.3 && OB.retFrom) OB.retT = 7;
     } else {
       OB.neyA = null;
       OB.neyP = null;
@@ -3099,9 +3179,45 @@ function showTag(label, nick, color) {
   clearTimeout(showTag.t);
   showTag.t = setTimeout(() => el.classList.remove("on"), 3e3);
 }
+function obsTake(hold) {
+  const P = window.__polit, M = window.__camMode;
+  if (!OBS || !P) return;
+  const auto = !!P.state().auto;
+  if (!D1P && !auto) return;
+  OB.tourBack = auto;
+  OB.modeBack = !auto && M && M.soft && M.soft() ? M.get() : 0;
+  const v = { ...camVel };
+  P.stop();
+  if (D1P) dron1Stop();
+  if (!hold || OB.fixed) return;
+  const F = { p: [cur.x + v.x * 0.25, cur.y + v.y * 0.25, cur.z + v.z * 0.25], yaw: cur.yaw + v.yaw * 0.25, pitch: cur.pitch + v.pitch * 0.25, fov: 62 };
+  OB.retFrom = null;
+  OB.sm = { x: cur.x, y: cur.y, z: cur.z, yaw: cur.yaw, pitch: cur.pitch };
+  OB.fy = F.yaw;
+  OB.fixed = OB.last = F;
+  OB.wf = 1;
+  OB.w = 0;
+  OB.cur = null;
+  OB.hold = true;
+}
+function obsTourBack() {
+  const P = window.__polit, M = window.__camMode, t = OB.tourBack, m = OB.modeBack;
+  OB.tourBack = false;
+  OB.modeBack = 0;
+  if (t && P) P.auto(true);
+  else if (m > 2 && M) M.set(m, { silent: true });
+}
 function obsFix(i) {
   const F = OB.cams[i];
   if (!F) return false;
+  obsTake();
+  if (OB.hold) {
+    OB.hold = false;
+    OB.wf = 0;
+    OB.retFrom = { x: cur.x, y: cur.y, z: cur.z, yaw: cur.yaw, pitch: cur.pitch };
+    OB.retT = 0;
+    OB.sm = null;
+  }
   const base = OB.lastA.yaw, ny = base + wrapA(F.yaw - base);
   if (OB.wf > 0.5) fx.prevYaw += (ny - OB.fy) * sm(OB.wf);
   OB.fy = ny;
@@ -3120,6 +3236,14 @@ function obsAuto() {
   OB.fixed = null;
   OB.queue.length = 0;
   OB.cur = null;
+  OB.hold = false;
+  if (OBS && window.__polit) {
+    const M = window.__camMode;
+    if (M && M.soft && M.soft()) M.set(1, { silent: true });
+    OB.tourBack = false;
+    OB.modeBack = 0;
+    window.__polit.auto(true);
+  }
 }
 function obsAdmin(kind, n) {
   if (!OB.ready) return;
@@ -3138,7 +3262,7 @@ function obsChat(login, text, tags, force) {
   if (!OBS || !OB.ready || !OB.cmdOn || text.charCodeAt(0) !== 33) return;
   const t = String(text).trim().toLowerCase();
   const w = t.split(/\s+/), cmd = w[0].slice(1);
-  const isMod = force === "mod" || login.toLowerCase() === CH || /(broadcaster|moderator)\//.test(tags.badges || "") || tags.mod === "1";
+  const isMod = force === "mod" || login.toLowerCase() === CH || TRUSTMOD.has(login.toLowerCase()) || /(broadcaster|moderator)\//.test(tags.badges || "") || tags.mod === "1";
   const nick = tags["display-name"] || login, color = fixColor(tags.color, login);
   if (isMod) {
     const cm = cmd.match(/^(кам|cam)([1-9])$/);
@@ -3153,17 +3277,23 @@ function obsChat(login, text, tags, force) {
       if (GIFT && GIFT.api.release) GIFT.api.release(25e3);
       FOCUS = v;
       $("#focussel").value = v;
+      if (v === "free") {
+        if (OB.tourBack && !OB.fixed) obsTourBack();
+      } else obsTake();
       showTag("фокус " + w[1], nick, color);
       return;
     }
     if (cmd === "аутро" || cmd === "outro") {
       if (GIFT && GIFT.api.release) GIFT.api.release(6e4);
+      obsTake();
       setOutro(true);
       return;
     }
-    if (cmd === "чат" || cmd === "chat") {
+    if ((cmd === "чат" || cmd === "chat") && !w[1]) {
       if (GIFT && GIFT.api.release) GIFT.api.release(8e3);
+      const was = OUT.on;
       setOutro(false);
+      if (was && OB.tourBack && !OB.fixed) obsTourBack();
       return;
     }
     if (cmd === "авто" || cmd === "auto") {
@@ -3181,9 +3311,10 @@ function obsChat(login, text, tags, force) {
     }
   }
   if (moodChat(login, cmd, isMod)) return;
-  const verb = VERB[cmd];
+  const verb = cmd === "вікно" && w[1] ? null : VERB[cmd];
   if (!verb || !isMod && !OB.viewers) return;
   if (GIFT && GIFT.api.release) GIFT.api.release(15e3);
+  obsTake(true);
   if (!isMod) {
     if (!OB.voteEnd) OB.voteEnd = performance.now() + 4e3;
     if (OB.votes.size < 5e3 || OB.votes.has(login)) OB.votes.set(login, verb);
@@ -3897,6 +4028,7 @@ function tick(now, noloop) {
   chatTick(now);
   fxStep(dt);
   cineTick(dt, now);
+  camVelStep(dt);
   applyCam(cur);
   if (cine.fog) cine.fog.sdf.position.copy(camera.position);
   if (frames % 4 === 0) {
@@ -4080,12 +4212,13 @@ function tick(now, noloop) {
     {
       const ctx = { scene, THREE, camera, renderer, qs, OBS, meta };
       window.__ctx = ctx;
-      (qs.get("snow") === "v21" ? import("./ny.js") : import("./ny_v26.js?v=54")).then((m) => m.initNy(ctx)).catch((e) => console.warn("ny", e));
+      (qs.get("snow") === "v21" ? import("./ny.js") : import("./ny_v26.js?v=66")).then((m) => m.initNy(ctx)).catch((e) => console.warn("ny", e));
       import("./kut.js?v=8").then((m) => m.initKut(ctx)).catch((e) => console.warn("kut", e));
-      if (qs.get("vikno20") !== "0") import("./vikno20.js?v=72").then((m) => m.initVikno20(ctx)).catch((e) => console.warn("vikno20", e));
+      if (qs.get("vikno20") !== "0") import("./vikno20.js?v=75").then((m) => m.initVikno20(ctx)).catch((e) => console.warn("vikno20", e));
       if (qs.get("stina") === "1") import("./stina1.js?v=1").then((m) => m.initStina(ctx)).catch((e) => console.warn("stina", e));
-      import("./polit.js?v=kam4d").then((m) => m.initPolit(ctx)).catch((e) => console.warn("polit", e));
-      import("./lampa.js?v=2").then((m) => m.initLampa({ THREE, scene, qs, room: ROOM })).catch((e) => console.warn("lampa", e));
+      import("./polit.js?v=kam9d").then((m) => m.initPolit(ctx)).catch((e) => console.warn("polit", e));
+      import("./lampa.js?v=3").then((m) => m.initLampa({ THREE, scene, qs, room: ROOM })).catch((e) => console.warn("lampa", e));
+      if (qs.get("ekrany") !== "0") import("./ekrany.js?v=3").then((m) => m.initEkrany({ THREE, scene, camera, renderer, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("ekrany", e));
       if (qs.get("koridor") !== "0") import("./koridor.js?v=d7").then((m) => m.initKoridor({ THREE, scene, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("koridor", e));
       import("./linza.js?v=1").then((m) => {
         const lt = m.initLinza({ scene, THREE, camera, meta: ctx.meta });
@@ -4098,24 +4231,25 @@ function tick(now, noloop) {
         }
       }).catch((e) => console.warn("linza", e));
       import("./kolizia.js?v=1").then((m) => m.initKolizia()).catch((e) => console.warn("kolizia", e));
-      import("./chat_ny.js").then((m) => m.initChatNy(ctx)).catch((e) => console.warn("chat_ny", e));
-      import("./testpanel.js?v=fw0d").then((m) => m.initTestpanel()).catch((e) => console.warn("testpanel", e));
-      import("./keruvannia.js?v=1").then((m) => m.initKeruvannia(ctx)).catch((e) => console.warn("keruvannia", e));
-      if (qs.get("efir") === "1") import("./efir.js?v=ef19d").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
-      import("./vikno.js?v=fw0").then((m) => m.initVikno(ctx)).catch((e) => console.warn("vikno", e));
-      import("./fishky.js?v=sv3").then((m) => m.initFishky(ctx)).catch((e) => console.warn("fishky", e));
-      import("./svitlo_glow.js?v=3").then((m) => m.initSvitloGlow(ctx)).catch((e) => console.warn("svitlo_glow", e));
+      import("./chat_ny.js?v=r6").then((m) => m.initChatNy(ctx)).catch((e) => console.warn("chat_ny", e));
+      import("./testpanel.js?v=fw2e").then((m) => m.initTestpanel()).catch((e) => console.warn("testpanel", e));
+      import("./keruvannia.js?v=5").then((m) => m.initKeruvannia(ctx)).catch((e) => console.warn("keruvannia", e));
+      if (qs.get("efir") === "1") import("./efir.js?v=ef21d").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
+      import("./vikno.js?v=fw2").then((m) => m.initVikno(ctx)).catch((e) => console.warn("vikno", e));
+      import("./fishky.js?v=sv4").then((m) => m.initFishky(ctx)).catch((e) => console.warn("fishky", e));
+      import("./svitlo_glow.js?v=4").then((m) => m.initSvitloGlow(ctx)).catch((e) => console.warn("svitlo_glow", e));
     }
+    if (qs.get("vidsvit") !== "0") import("./vikno_vidsvit.js?v=1").then((m) => m.initVidsvit({ THREE, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("vidsvit", e));
+    if (qs.get("chystka") !== "0") import("./chystka.js?v=2").then((m) => m.initChystka({ THREE, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("chystka", e));
     if (qs.get("dron") !== "0") import("./dron.js?v=0912b").then(async (m) => {
       await m.initDron({ scene, THREE, camera, qs, OBS, meta, home: { x: cur.x, y: cur.y, z: cur.z, yaw: cur.yaw, pitch: cur.pitch }, api: dron1Api });
       DRON1 = m;
     }).catch((err) => console.warn("dron", err));
-    if (qs.get("neytan") !== "0") (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=cmd1d")).then((m) => m.initNeytan({ scene, THREE, camera, renderer, qs })).catch((err) => console.warn("neytan", err));
+    if (qs.get("neytan") !== "0") (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=r11")).then((m) => m.initNeytan({ scene, THREE, camera, renderer, qs })).catch((err) => console.warn("neytan", err));
     if (GIFTQ) giftEnsure().then((g2) => {
       if (g2) g2.api.start();
     });
     if (qs.get("stres") === "1") window.__onLine = onLine;
-    
     window.__chat = chat;
     {
       const h = $("#hint");

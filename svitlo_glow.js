@@ -56,6 +56,7 @@ window.__svitloAt = (x, y, z) => {
   }
   return svitloMul(sp.recolor, _snap, x, y, z);
 };
+const CENTR = { monitors: [-6.5, 2.93, -13.55], softbox_a: [-1.05, -0.72, -16.92], softbox_b: [3.37, 2.09, -16.78], panel_mon: [-10.16, -1.26, -12.11], shelf_lamp: [11.93, -1.03, -7.76], spot_wall: [12.21, 1.51, -14.03], spot_wall2: [12.9, 2, -10.77], door_lamp: [2.52, 3.4, 19.2] };
 const STR = { day: 0.25, evening: 0.7, night: 1 };
 const GAIN = { mon: 0.5, softbox: 0.55, panel: 0.45, lamp: 0.9, spot: 0.8 };
 const HALO = { mon: 0.3, softbox: 0.45, panel: 0.28, lamp: 0.85, spot: 0.7 };
@@ -156,7 +157,7 @@ async function run({ scene, THREE, camera, qs }) {
   for (let i = 0; i < 80 && !(window.__app && window.__app.splat); i++) await new Promise((r) => setTimeout(r, 100));
   const splat = window.__app && window.__app.splat;
   if (!splat) return;
-  const src = (J.sources || []).filter((s) => HALO[s.kind] !== void 0);
+  const src = (J.sources || []).filter((s) => HALO[s.kind] !== void 0).map((s) => qs.get("centr") !== "0" && CENTR[s.id] ? { ...s, pos: CENTR[s.id] } : s);
   if (!src.length) return;
   const N = src.length, quad = new THREE.PlaneGeometry(2, 2), ig = new THREE.InstancedBufferGeometry();
   ig.index = quad.index;

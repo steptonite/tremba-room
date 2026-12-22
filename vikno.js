@@ -542,8 +542,8 @@ async function run({ scene, THREE, camera, renderer, qs, OBS }) {
         window.__dveri?.pulse?.();
       }
       const tx = String(text || "").trim().toLowerCase();
-      if (/^!салют/.test(tx)) doFire(!!isMod);
-      if (/^!струсни/.test(tx)) window.__dveri?.pulse?.(3);
+      if (/^!салют(\s|$)/.test(tx)) doFire(!!isMod);
+      if (isMod && /^!струсни(\s|$)/.test(tx)) window.__dveri?.pulse?.(3);
     } catch (e) {
     }
   };

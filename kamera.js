@@ -3,7 +3,54 @@ const D2R = Math.PI / 180, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), wra
   if (a < 0) a += 2 * Math.PI;
   return a - Math.PI;
 };
-const NAMES = { 1: "Вільно", 2: "Обліт", 3: "За Нейтаном", 4: "Очима Нейтана", 5: "Плавний", 6: "Загальний" };
+const NAMES = { 1: "Вільно", 2: "Обліт", 3: "За Нейтаном", 4: "Очима Нейтана", 5: "Коло", 6: "Панорама", 7: "Оберт" };
+function camTarget(pose, base, dir, val, { surf, freeAt, obs } = {}) {
+  const t = { x: base.x, y: base.y, z: base.z, yaw: base.yaw, pitch: base.pitch };
+  if (dir === "left" || dir === "right") {
+    const y = t.yaw + (dir === "left" ? 1 : -1) * val * D2R;
+    t.yaw = pose.yaw + clamp(y - pose.yaw, -90 * D2R, 90 * D2R);
+    return t;
+  }
+  if (dir === "up" || dir === "down") {
+    const lo = (obs ? -25 : -85) * D2R, hi = (obs ? 20 : 85) * D2R;
+    t.pitch = clamp(t.pitch + (dir === "up" ? 1 : -1) * val * D2R, Math.min(lo, t.pitch), Math.max(hi, t.pitch));
+    return t;
+  }
+  if (dir !== "in" && dir !== "out" || !surf) return t;
+  const w = surf.wpm, s = dir === "in" ? 1 : -1, cp = Math.cos(t.pitch), d = [-Math.sin(t.yaw) * cp * s, Math.sin(t.pitch) * s, -Math.cos(t.yaw) * cp * s];
+  const ok = (p) => camFree(p, surf, freeAt), at = (k) => ({ x: base.x + d[0] * k * w, y: base.y + d[1] * k * w, z: base.z + d[2] * k * w });
+  const near = (p) => Math.hypot(p.x - pose.x, p.y - pose.y, p.z - pose.z) <= 3 * w + 1e-6;
+  let best = null;
+  if (ok(base)) {
+    for (let i = 1, N = Math.ceil(val / 0.05 - 1e-9); i <= N; i++) {
+      const p = at(Math.min(val, i * 0.05));
+      if (!ok(p) || !near(p)) break;
+      best = p;
+    }
+  } else {
+    const p = at(val);
+    if (ok(p) && near(p)) best = p;
+  }
+  if (best) {
+    t.x = best.x;
+    t.y = best.y;
+    t.z = best.z;
+  }
+  return t;
+}
+function camOut(p, surf, freeAt) {
+  const w = surf.wpm;
+  if (surf.hasFloor(p.x, p.z) && p.y > surf.heightAt(p.x, p.z) + 0.15 * w) return p;
+  for (let r = 0.1; r <= 2.001; r += 0.1) for (let k = 0; k < 24; k++) {
+    const a = k * Math.PI / 12, q = { ...p, x: p.x + Math.cos(a) * r * w, z: p.z + Math.sin(a) * r * w };
+    if (camFree(q, surf, freeAt)) return q;
+  }
+  return p;
+}
+function camFree(p, surf, freeAt) {
+  const w = surf.wpm;
+  return surf.hasFloor(p.x, p.z) && p.y > surf.heightAt(p.x, p.z) + 0.15 * w && p.y < surf.roofAt(p.x, p.z) - 0.1 * w && (!freeAt || freeAt(p.x, p.z, 0.17) >= 0.15);
+}
 function initKamera(ctx) {
   window.__dogPos = () => {
     try {
@@ -33,6 +80,7 @@ function initKamera(ctx) {
   };
   if (window.__camMode) return;
   const { camera, THREE } = ctx, OBS = !!ctx.OBS, qs = ctx.qs;
+  if (qs && qs.get("cam360") === "0") delete NAMES[7];
   let mode = 1, soft = null, hint = null, lastHint = -1e9;
   const orbit = { yaw: 0, h: 0.5, d: 1.15 }, lastG = { dog: -1e9, chat: -1e9 };
   const A = () => window.__dron1Api, P = () => window.__polit, Ny = () => window.__neytan, SF = () => window.__surf;
@@ -117,27 +165,66 @@ function initKamera(ctx) {
     let t = 0;
     const c = { x: p0.x, y: p0.y, z: p0.z, yaw: p0.yaw, pitch: p0.pitch };
     let hold = null;
+    const V0 = window.__camVel || {}, v = { x: V0.x || 0, y: V0.y || 0, z: V0.z || 0, yaw: V0.yaw || 0, pitch: V0.pitch || 0 };
     const spring = (dt, tau, tgt, rate) => {
-      const k = 1 - Math.exp(-dt / tau);
-      c.x += (tgt.x - c.x) * k;
-      c.y += (tgt.y - c.y) * k;
-      c.z += (tgt.z - c.z) * k;
-      const mr = rate * D2R * dt;
-      c.yaw += clamp(wrapPi(tgt.yaw - c.yaw) * k, -mr, mr);
-      c.pitch += clamp((tgt.pitch - c.pitch) * k, -mr, mr);
+      if (!(dt > 0)) return;
+      const w = 1.6 / tau, d = Math.exp(-w * dt);
+      const axis = (q, e) => {
+        const B = v[q] + w * e, step = (e + B * dt) * d - e, was = v[q];
+        v[q] = (was - w * B * dt) * d;
+        return [step, was];
+      };
+      for (const q of ["x", "y", "z"]) c[q] += axis(q, c[q] - tgt[q])[0];
+      for (const q of ["yaw", "pitch"]) {
+        const [step, was] = axis(q, q === "yaw" ? wrapPi(c.yaw - tgt.yaw) : c.pitch - tgt.pitch);
+        const lim = Math.max(rate * D2R, Math.abs(was) * Math.exp(-dt / 0.3));
+        v[q] = clamp(v[q], -lim, lim);
+        c[q] += clamp(step, -lim * dt, lim * dt);
+      }
+    };
+    const block = (ox, oz) => {
+      c.x = ox;
+      c.z = oz;
+      v.x = v.z = 0;
     };
     const look = (px, py, pz) => {
       const dx = px - c.x, dz = pz - c.z;
       return { yaw: Math.atan2(-dx, -dz), pitch: clamp(Math.atan2(py - c.y, Math.hypot(dx, dz)), -0.9, 0.7) };
     };
     let ys = null, ph5 = Math.atan2(p0.z - 1.5, p0.x - 9), fr = 1;
+    let w7 = V0.yaw || 0, p7 = null;
     const pr = {
       polit: true,
       soft: true,
       roll: 0,
       n,
+      tgt: null,
+      last: performance.now(),
       step(dt) {
         t += dt;
+        pr.last = performance.now();
+        if (n === "kam") {
+          const g = pr.tgt, o = { x: c.x, y: c.y, z: c.z };
+          spring(dt, 0.6, g, 60);
+          if (!camFree(c, s, freeAt) && camFree(o, s, freeAt)) {
+            c.x = o.x;
+            c.y = o.y;
+            c.z = o.z;
+            v.x = v.y = v.z = 0;
+          }
+          if (!OBS && t > 0.5 && Math.hypot(c.x - g.x, c.y - g.y, c.z - g.z) < 0.02 * wpm && Math.abs(wrapPi(c.yaw - g.yaw)) < 5e-3 && Math.abs(c.pitch - g.pitch) < 5e-3) return null;
+          return { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch };
+        }
+        if (n === 7) {
+          if (!p7) p7 = [[8, -1], [9, 1.5], [7, 1]].find(([x, z]) => freeAt(x, z, 0.17) >= 0.15) || [8, -1];
+          const y0 = c.yaw, ox = c.x, oz = c.z;
+          spring(dt, 1, { x: p7[0], y: s.floorY + 1.5 * wpm, z: p7[1], yaw: c.yaw, pitch: -4 * D2R }, 25);
+          if (freeAt(c.x, c.z, 0.17) < 0.15 && freeAt(ox, oz, 0.17) >= 0.15) block(ox, oz);
+          w7 += (2 * Math.PI / 75 - w7) * (1 - Math.exp(-1.4 * dt));
+          c.yaw = y0 + w7 * dt;
+          v.yaw = w7;
+          return { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch };
+        }
         if (n === 5) {
           ph5 += 0.15 * dt;
           const cx0 = 9, cz0 = 1.5, rx = 9.5, rz = 8.5;
@@ -150,27 +237,25 @@ function initKamera(ctx) {
           const tgt = { x: cx0 + Math.cos(ph5) * rx * fr, y: s.floorY + (1.45 + Math.sin(t * 0.35) * 0.15) * wpm, z: cz0 + Math.sin(ph5) * rz * fr, ...look(cx0, s.floorY + 1 * wpm, cz0) };
           const ox = c.x, oz = c.z;
           spring(dt, 0.9, tgt, 25);
-          if (freeAt(c.x, c.z, 0.17) < 0.15) {
-            c.x = ox;
-            c.z = oz;
-          }
+          if (freeAt(c.x, c.z, 0.17) < 0.15 && freeAt(ox, oz, 0.17) >= 0.15) block(ox, oz);
           return { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch };
         }
         if (n === 6) {
           const tgt = { x: -1 + Math.sin(t * 0.12) * 5, y: s.floorY + (1.55 + Math.sin(t * 0.08) * 0.1) * wpm, z: 6.4 + Math.sin(t * 0.09) * 4, ...look(12 + Math.sin(t * 0.1) * 2.5, s.floorY + 1.1 * wpm, 0 + Math.cos(t * 0.07) * 2) };
           const ox = c.x, oz = c.z;
           spring(dt, 1, tgt, 20);
-          if (freeAt(c.x, c.z, 0.17) < 0.15) {
-            c.x = ox;
-            c.z = oz;
-          }
+          if (freeAt(c.x, c.z, 0.17) < 0.15 && freeAt(ox, oz, 0.17) >= 0.15) block(ox, oz);
           return { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch };
         }
         const i = info();
-        if (!i) return { ...c };
+        if (!i) {
+          spring(dt, 0.4, { ...c }, 110);
+          return { ...c };
+        }
         if (ys === null) ys = i.yaw;
         ys += wrapPi(i.yaw - ys) * (1 - Math.exp(-dt / 0.7));
         if (!i.vis || i.out) {
+          spring(dt, 0.4, { ...c }, 110);
           return { ...c };
         }
         if (n === 3) {
@@ -188,10 +273,7 @@ function initKamera(ctx) {
             const tgt = { x: best.x, y: s.floorY + orbit.h * wpm, z: best.z, ...look(i.x, i.y + 0.2 * wpm, i.z) }, tau = 0.45 + 0.8 * Math.exp(-t / 0.8);
             const ox = c.x, oz = c.z;
             spring(dt, tau, tgt, 110);
-            if (freeAt(c.x, c.z, 0.17) < 0.15) {
-              c.x = ox;
-              c.z = oz;
-            }
+            if (freeAt(c.x, c.z, 0.17) < 0.15 && freeAt(ox, oz, 0.17) >= 0.15) block(ox, oz);
           } else {
             const l = look(i.x, i.y + 0.2 * wpm, i.z);
             spring(dt, 0.5, { x: c.x, y: c.y, z: c.z, ...l }, 110);
@@ -223,11 +305,16 @@ function initKamera(ctx) {
           if (!up && freeAt(c.x, c.z, 0.12) < 0.08) {
             c.x = tgt.x;
             c.z = tgt.z;
+            v.x = v.z = 0;
           }
         }
         return { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch };
       },
       stop() {
+        if (soft === pr && n === "kam") {
+          soft = null;
+          return;
+        }
         if (soft === pr) {
           soft = null;
           restoreDog();
@@ -276,12 +363,12 @@ function initKamera(ctx) {
   function setMode(n, o = {}) {
     n = +n;
     if (!NAMES[n]) return false;
-    if (n === mode && !(n === 2 && !(P() && P().state().auto))) {
+    if (n === mode && !(soft && soft.n === "kam") && !(n === 1 && P() && (P().state().playing || P().state().auto)) && !(n === 2 && !(P() && P().state().auto))) {
       toast(NAMES[n]);
       return true;
     }
     if ((n === 3 || n === 4) && !(A() && Ny() && SF() && P())) return false;
-    if ((n === 5 || n === 6) && !(A() && SF() && P())) return false;
+    if ((n === 5 || n === 6 || n === 7) && !(A() && SF() && P())) return false;
     if (n === 2 && !P()) return false;
     stopSoft();
     const was = mode;
@@ -314,7 +401,37 @@ function initKamera(ctx) {
     }
     return true;
   }
-  window.__camMode = { get: () => mode, set: (n, o) => {
+  function nudge(dir, val) {
+    if (!(A() && SF() && P())) return false;
+    if (mode === 3 && soft) {
+      if (dir === "left" || dir === "right") orbit.yaw += (dir === "left" ? 1 : -1) * val * D2R;
+      else if (dir === "up" || dir === "down") orbit.h = clamp(orbit.h + (dir === "up" ? 1 : -1) * val * 0.01, 0.3, 1);
+      else orbit.d = clamp(orbit.d + (dir === "in" ? -val : val), 0.8, 2.4);
+      return true;
+    }
+    const o = { surf: SF(), freeAt, obs: OBS }, alive = soft && soft.n === "kam" && performance.now() - soft.last < 500;
+    if (alive) {
+      soft.tgt = camTarget(A().pose(), soft.tgt, dir, val, o);
+      return true;
+    }
+    const pose = A().pose();
+    stopSoft();
+    P().stop();
+    mode = 1;
+    setBtn();
+    const pr = mkSoft("kam");
+    pr.tgt = camTarget(pose, camOut(pose, SF(), freeAt), dir, val, o);
+    soft = pr;
+    A().run(pr);
+    return true;
+  }
+  const release = () => {
+    if (soft && soft.n === "kam") {
+      soft = null;
+      A() && A().stop();
+    }
+  };
+  window.__camMode = { nudge, release, get: () => mode, set: (n, o) => {
     const r = setMode(n, o);
     if (n === 3) showHint();
     return r;
@@ -328,7 +445,7 @@ function initKamera(ctx) {
     btn.type = "button";
     btn.id = "kcam";
     btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 4l13 7-5.5 1.5L10 18z"/></svg>';
-    btn.addEventListener("click", () => setMode(mode % 6 + 1));
+    btn.addEventListener("click", () => setMode(mode % Object.keys(NAMES).length + 1));
     bar.insertBefore(btn, bar.firstChild);
     setBtn();
     return true;
@@ -484,5 +601,8 @@ function initKamera(ctx) {
   }
 }
 export {
+  camFree,
+  camOut,
+  camTarget,
   initKamera
 };
