@@ -156,7 +156,7 @@ function initChatNy(ctx) {
       }
     }
     const kam = qs.get("camcmd") === "0" ? null : parseKam(text);
-    if (kam) {
+    if (kam && !window.__kamStop) {
       if (!canCam) {
         rec("!кам", nick, false, "лише модератор");
         return;

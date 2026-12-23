@@ -363,6 +363,10 @@ function initKamera(ctx) {
   function setMode(n, o = {}) {
     n = +n;
     if (!NAMES[n]) return false;
+    if (n >= 2 && (window.__kamStop && window.__kamStop.holding())) {
+      if (o.silent) return false;
+      window.__kamStop.release({ noRestore: true });
+    }
     if (n === mode && !(soft && soft.n === "kam") && !(n === 1 && P() && (P().state().playing || P().state().auto)) && !(n === 2 && !(P() && P().state().auto))) {
       toast(NAMES[n]);
       return true;

@@ -9,8 +9,8 @@ const TG = [
   { id: "toast", sel: "#efToast", n: "Події" },
   { id: "state", sel: "#kcam", n: "Стан" },
   { id: "kmode", sel: "#kmode", n: "Режим" },
-  { id: "notes", sel: "#hud .pos:has(.nt)", n: "Сповіщення" },
-  { id: "keys", sel: "#hud .pos:has(.tog)", n: "Команди !" },
+  { id: "notes", sel: "#hud .nt", up: ".pos", n: "Сповіщення" },
+  { id: "keys", sel: "#hud .tog", up: ".pos", n: "Команди !" },
   { id: "bar", sel: "#bar", n: "Панель" }
 ];
 const COL = { червона: "#ff3b3b", красная: "#ff3b3b", зелена: "#37d67a", зеленая: "#37d67a", синя: "#3d8bff", синяя: "#3d8bff", жовта: "#ffd23b", желтая: "#ffd23b", рожева: "#ff6bb5", розовая: "#ff6bb5", фіолетова: "#a46bff", біла: "#ffffff", белая: "#ffffff", помаранчева: "#ff8a2b", тепла: "", теплая: "", звичайна: "" };
@@ -78,10 +78,37 @@ function initKeruvannia(ctx) {
       return "";
     }
   })());
+  const elOf = (t) => {
+    const e = document.querySelector(t.sel);
+    return e && t.up ? e.closest(t.up) : e;
+  };
+  const OLDCSS = typeof CSS !== "undefined" && !!CSS.supports && !CSS.supports("translate", "1px");
+  const oldOne = (el, d, v) => {
+    const mine = el.__krGot !== void 0 && el.style.transform === el.__krGot;
+    if (!v) {
+      if (mine) el.style.transform = el.__krPrev;
+      el.__krGot = el.__krWant = void 0;
+      el.classList.remove("kr-hide");
+      return el;
+    }
+    if (!mine) {
+      el.__krPrev = el.style.transform || "";
+      const b = getComputedStyle(el).transform;
+      el.__krBase = b && b !== "none" ? " " + b : "";
+    }
+    const want = "translate(" + (v[0] * d.w / 1e3).toFixed(1) + "px," + (v[1] * d.h / 1e3).toFixed(1) + "px) scale(" + v[2] / 100 + ")" + el.__krBase;
+    if (!mine || el.__krWant !== want) {
+      el.style.transform = el.__krWant = want;
+      el.__krGot = el.style.transform;
+    }
+    el.classList.toggle("kr-hide", !!v[3]);
+    return el;
+  };
   const applyOne = (t) => {
-    const el = document.querySelector(t.sel);
+    const el = elOf(t);
     if (!el) return null;
     const d = dims(), v = L[t.id];
+    if (OLDCSS) return oldOne(el, d, v);
     if (!v) {
       if (el.style.translate) el.style.translate = "";
       if (el.style.scale) el.style.scale = "";
@@ -184,6 +211,7 @@ html:not(.efir) .krf{position:fixed}
     }
   });
   addEventListener("lightchange", (e) => {
+    if (e.detail.after) return;
     const i = e.detail.idx;
     if (st.svit !== i || st.light !== e.detail.state) {
       st.svit = i;
@@ -279,7 +307,7 @@ html:not(.efir) .krf{position:fixed}
     const d = dims();
     if (bar && bar.parentNode !== d.cont) d.cont.appendChild(bar);
     for (const t of TG) {
-      const el = document.querySelector(t.sel);
+      const el = elOf(t);
       const f = frameOf(t);
       if (f.parentNode !== d.cont) d.cont.appendChild(f);
       if (!el || !el.getClientRects().length) {

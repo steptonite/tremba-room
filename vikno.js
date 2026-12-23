@@ -146,7 +146,8 @@ async function run({ scene, THREE, camera, renderer, qs, OBS }) {
     draws++;
   }
   const PH = { R: 60, cy: 0, az: 157.5, el0: -45, el1: 70 };
-  const ptex = new THREE.TextureLoader().load("./ny/vikno5_fon.webp");
+  const FON5 = qs.get("fon5") === "1" || qs.get("vikno20") === "0";
+  const ptex = FON5 ? new THREE.TextureLoader().load("./ny/vikno5_fon.webp") : new THREE.Texture();
   ptex.colorSpace = THREE.NoColorSpace;
   ptex.anisotropy = 4;
   ptex.generateMipmaps = true;
@@ -158,7 +159,7 @@ async function run({ scene, THREE, camera, renderer, qs, OBS }) {
       float lu = smoothstep(.12, .85, dot(t.rgb, vec3(.3, .55, .15))); vec3 col = vec3(lu) * 0.15 * vec3(0.55, 0.78, 1.25); col += vec3(0.010, 0.026, 0.085) * (1.0 - uv.y * .6); col = mix(col, col * vec3(0.40, 0.52, 0.85), uNight) * mix(1.0, 0.50, uNight);
       vec3 cdy = mix(t.rgb * vec3(0.96, 1.0, 1.06), vec3(0.86, 0.89, 0.93), 0.22); col = mix(cdy, col, smoothstep(0.0, 1.0, uNight)); /* snih13: день - справжнє фото з зимовою прохолодою */
       col += uBoomCol * uBoom * 0.06 * t.a; gl_FragColor = vec4(col, t.a * e); }`;
-  {
+  if (FON5) {
     const g = new THREE.SphereGeometry(PH.R, 96, 48, Math.PI - phiLen / 2, phiLen, th0, thLen);
     const m = new THREE.Mesh(g, mk(photoFS, { map: { value: ptex } }));
     m.position.set(PC[0], PH.cy, PC[2]);

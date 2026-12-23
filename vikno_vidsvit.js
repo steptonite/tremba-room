@@ -11,7 +11,7 @@ async function initVidsvit({ THREE, splat, SplatEdit, SplatEditSdf, SplatEditSdf
       const u = o.material && o.material.uniforms;
       if (!U && u && u.uHasD && u.map && u.mapD) U = u;
     });
-    if (U && ready(U.map.value) && (ready(U.mapD.value) || i > 20)) break;
+    if (U && (ready(U.map.value) || ready(U.mapD.value) || !(U.map.value.userData.wait || U.mapD.value.userData.wait))) break;
     await sleep(500);
   }
   if (!U) {
@@ -42,10 +42,16 @@ async function initVidsvit({ THREE, splat, SplatEdit, SplatEditSdf, SplatEditSdf
   sdf.scale.set(7, 7, 9);
   edit.add(sdf);
   splat.add(edit);
+  window.__vidsvit = { rgb: null, mul: [1, 1, 1], edit, sdf };
   let cur = [1, 1, 1], timer = 0, state = "day";
+  const paint = () => {
+    const w = 1 - (window.__kraiW || 0);
+    sdf.color.setRGB(1 + (cur[0] - 1) * w, 1 + (cur[1] - 1) * w, 1 + (cur[2] - 1) * w);
+  };
+  window.__vidsvitPaint = paint;
   const update = (name, instant) => {
     state = STR[name] !== void 0 ? name : "day";
-    const tex = state === "day" && ready(U.mapD.value) ? U.mapD.value : U.map.value;
+    const tex = state === "day" && (ready(U.mapD.value) || U.mapD.value.userData.wait) ? U.mapD.value : U.map.value;
     if (!ready(tex)) return;
     const c = mean(tex.image), m = (c[0] + c[1] + c[2]) / 3 || 1, k = STR[state];
     const to = c.map((v) => clamp(1 + k * (1 + 2 * (v / m - 1))));
@@ -56,7 +62,7 @@ async function initVidsvit({ THREE, splat, SplatEdit, SplatEditSdf, SplatEditSdf
       n++;
       const a = Math.min(1, n / 12);
       cur = to.map((v, i) => from[i] + (v - from[i]) * a);
-      sdf.color.setRGB(cur[0], cur[1], cur[2]);
+      paint();
       if (a < 1) timer = setTimeout(step, 180);
     };
     step();
@@ -66,6 +72,7 @@ async function initVidsvit({ THREE, splat, SplatEdit, SplatEditSdf, SplatEditSdf
     const d = e.detail;
     if (d && !d.after && d.state !== state) update(d.state);
   });
+  window.addEventListener("vikno20pano", () => update(state));
   const first = window.__light && window.__light.state || "day";
   update(first, true);
   if (!ready(U.mapD.value)) {

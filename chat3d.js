@@ -1,7 +1,7 @@
 function initChat3d({ scene, THREE, camera, renderer, qs, CH }) {
   const LH = 46, BD = 30, EH = 38, FF = '"Fixel",system-ui,-apple-system,"Segoe UI",sans-serif', LAT = qs.get("chatlat") === "1";
   const WS = [640, 832, 1024], HS = [6, 10, 14, 20], SZ = [0.85, 1, 1.25];
-  let cfg = { show: 1, w: 1, h: 10, sz: 1, proj: 0 }, W = 832, H = 530, FS = 33, PAD = 52, cap = 10;
+  let cfg = { show: 1, w: 1, h: 10, sz: 1, proj: 0, gb: 30, gr: 70, ge: 55, gd: 40 }, W = 832, H = 530, FS = 33, PAD = 52, cap = 10;
   const readCfg = () => {
     try {
       Object.assign(cfg, JSON.parse(localStorage.getItem("ef_chat") || "{}"));
@@ -161,8 +161,8 @@ function initChat3d({ scene, THREE, camera, renderer, qs, CH }) {
   };
   function draw() {
     g.clearRect(0, 0, W, H);
-    const base = H - 30 + oy;
-    for (let i = lines.length - 1, b = base; i >= 0; i--, b -= LH) {
+    const base2 = H - 30 + oy;
+    for (let i = lines.length - 1, b = base2; i >= 0; i--, b -= LH) {
       if (b < -LH) break;
       const l = lines[i];
       if (b > H + LH) continue;
@@ -270,20 +270,39 @@ function initChat3d({ scene, THREE, camera, renderer, qs, CH }) {
     document.documentElement.classList.toggle("efir-chat-off", !cfg.show);
   }
   const VS = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
-  const FSH = `precision highp float; varying vec2 vUv; uniform sampler2D uMap; uniform float uFrost, uNight; uniform vec2 uSZ;
+  const FSH = `precision highp float; varying vec2 vUv; uniform sampler2D uMap, uBg; uniform float uFrost, uNight, uHas, uBl, uK; uniform vec2 uSZ, uBO, uBS; uniform vec4 uG; uniform int uN; /* uN = проб розмиття; uG: x розмиття 0..1, y заломлення 0..1, z ширина фаски (px полотна), w затемнення 0..1 */
   float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(h21(i), h21(i + vec2(1., 0.)), f.x), mix(h21(i + vec2(0., 1.)), h21(i + vec2(1., 1.)), f.x), f.y); }
   float fbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 4; i++){ s += a * vn(p); p *= 2.03; a *= .5; } return s; }
   float sdRR(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+  /* uBO/uBS = кут і розмір вирізаного з кадру прямокутника, uK = пікселів екрана на піксель полотна, uBl = радіус розмиття (px екрана) */
+  /* ds = зсув заломлення; кожна проба бере свій відтінок (червоне гнеться менше, синє більше), тож кольорова кайма не додає проб */
+  vec3 frosted(vec2 fc, float R, vec2 ds, float ca){
+    if (R < .8 && ca < .004) return textureLod(uBg, (fc + ds - uBO) / uBS, 0.).rgb;
+    float lod = max(0., log2(max(1., R * (uN < 8 ? .62 : .42)))); vec3 s = vec3(0.), ws = vec3(0.);
+    for (int i = 0; i < uN; i++){ float k = (float(i) + .5) / float(uN), r = sqrt(k), an = float(i) * 2.39996, h = fract(float(i) * .61803 + .25);
+      vec3 w = exp(-k * 1.6) * (ca < .004 ? vec3(1.) : vec3(max(.02, 1. - 2. * h), max(.02, 1. - abs(2. * h - 1.)), max(.02, 2. * h - 1.)));
+      s += textureLod(uBg, (fc + ds * (1. + ca * (2. * h - 1.)) + vec2(cos(an), sin(an)) * r * R - uBO) / uBS, lod).rgb * w; ws += w; }
+    return s / ws; }
   void main(){
     vec2 px = (vUv - .5) * uSZ;
     float sd = sdRR(px, uSZ * .5 - vec2(3.), 34.);
     float aa = 1. - smoothstep(-1., 1., sd); if (aa <= 0.) discard;
     float ed = -sd;
     vec3 col = mix(vec3(.05, .04, .04), vec3(.11, .085, .07), vUv.y);
-    float a = .46;
+    float a = uHas > .5 ? uG.w : .46;
     col += uNight * vec3(.10, .08, .05); a += uNight * .06;
-    col += (1. - smoothstep(0., 3., ed)) * .30;
+    /* опукла фаска: висота за чвертним степенем, нормаль назовні, далі заломлення й відблиск двох країв */
+    float B = uG.z, rb = max(34., B + 2.); vec2 qb = abs(px) - (uSZ * .5 - vec2(3.)) + rb, qm = max(qb, 0.);
+    float eb = rb - length(qm), u = 1. - clamp(eb / B, 0., 1.), u4 = max(.03, 1. - u * u * u * u);
+    vec2 n2 = length(qm) > .001 ? normalize(qm) * sign(px) : vec2(0.);
+    float slope = u * u * u / pow(u4, .75), hB = pow(u4, .25);
+    vec3 Nn = normalize(vec3(n2 * slope, 1.)); vec3 s0 = vec3(0.);
+    if (uHas > .5){
+      float fre = pow(1. - Nn.z, 2.2);
+      float s1 = pow(max(0., dot(Nn, normalize(vec3(-.62, .72, .42)))), 9.), s2 = pow(max(0., dot(Nn, normalize(vec3(.66, -.70, .42)))), 12.);
+      s0 = vec3((1. - smoothstep(0., 2.2, ed)) * .16 + (s1 * .42 + s2 * .20 + fre * .05) * (.35 + .65 * uG.y)); col += s0;
+    } else col += (1. - smoothstep(0., 3., ed)) * .30;
     float streak = (1. - smoothstep(0., .10, abs((vUv.x * .55 + vUv.y) - .93))) * .10 + smoothstep(.55, 1., vUv.y) * (1. - vUv.x * .7) * .06;
     col += streak;
     float F = uFrost;
@@ -300,13 +319,20 @@ function initChat3d({ scene, THREE, camera, renderer, qs, CH }) {
       vec3 sn = mix(vec3(.80, .87, .97), vec3(1.), clamp(1. - dt / max(hS, 1.), 0., 1.));
       col = mix(col, sn, roll); a = mix(a, .97, roll);
     }
+    if (uHas > .5){
+      float ior = 1. + .62 * uG.y; vec3 rr = refract(vec3(0., 0., -1.), Nn, 1. / ior); vec2 d = rr.xy / max(.25, -rr.z) * B * (hB + 1.25) - px * .05 * uG.y; /* + легке збільшення всією лінзою */
+      float R = uBl * mix(1., .22, smoothstep(0., .75, u)); vec2 fc = gl_FragCoord.xy, ds = d * uK; vec3 bgc;
+      bgc = frosted(fc, R, ds, u > .02 ? .075 * uG.y * step(8., float(uN)) : 0.);
+      float l = dot(bgc, vec3(.299, .587, .114)); bgc = max(vec3(0.), mix(vec3(l), bgc, 1.2)) * (1. + .10 * u);
+      float at = a * mix(1., .30, smoothstep(.15, .95, u) * (1. - smoothstep(.0, .5, uFrost) * .5));
+      col = mix(bgc, col, at) + (s0 * (1. - at)); a = 1.; }
     vec4 t = texture2D(uMap, vUv);
     col = mix(col, t.rgb, t.a); a = max(a, t.a);
     gl_FragColor = vec4(col, a * aa);
   }`;
   let mat = null, mesh = null;
   build();
-  mat = new THREE.ShaderMaterial({ uniforms: { uMap: { value: tex }, uFrost: { value: 0 }, uNight: { value: 0 }, uSZ: { value: new THREE.Vector2(W, H) } }, vertexShader: VS, fragmentShader: FSH, transparent: true, depthTest: false, depthWrite: false });
+  mat = new THREE.ShaderMaterial({ uniforms: { uMap: { value: tex }, uFrost: { value: 0 }, uNight: { value: 0 }, uSZ: { value: new THREE.Vector2(W, H) }, uBg: { value: null }, uHas: { value: 0 }, uBl: { value: 0 }, uK: { value: 1 }, uN: { value: 10 }, uBO: { value: new THREE.Vector2() }, uBS: { value: new THREE.Vector2(1, 1) }, uG: { value: new THREE.Vector4(0.3, 0.7, 70, 0.4) } }, vertexShader: VS, fragmentShader: FSH, transparent: true, depthTest: false, depthWrite: false });
   mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
   mesh.name = "efir-chat-glass";
   mesh.renderOrder = 9999;
@@ -316,6 +342,102 @@ function initChat3d({ scene, THREE, camera, renderer, qs, CH }) {
   w3d.visible = false;
   mesh.add(w3d);
   scene.add(mesh);
+  const GLQ = qs.get("c3gl"), GLOFF = GLQ === "0", bs = new THREE.Vector2(), c0 = new THREE.Vector3(), c1 = new THREE.Vector3();
+  let bg = null, bgBad = false;
+  const LQ = qs.get("c3lev");
+  let lev = LQ != null ? Math.max(0, Math.min(2, +LQ || 0)) : 2, fr = 0, gT = 0, gW = 0, gB = [], bad = 0, base = 0, calm = performance.now() + 12e3;
+  const lset = (n) => {
+    lev = n;
+    mat.uniforms.uN.value = n === 2 ? 10 : 6;
+  };
+  function guard() {
+    const now = performance.now(), d = now - gT;
+    gT = now;
+    if (LQ != null) return;
+    if (d > 250 || document.hidden || now < calm) {
+      gB.length = 0;
+      gW = 0;
+      return;
+    }
+    if (!gW) gW = now;
+    if (now - gW > 500) gB.push(d);
+    if (now - gW < 3e3 || gB.length < 20) return;
+    const m = gB.sort((a, b) => a - b)[gB.length >> 1];
+    gB = [];
+    gW = 0;
+    if (base) {
+      if (m > base * (lev ? 0.92 : 0.87)) {
+        lset(lev + 1);
+        calm = now + 3e5;
+      }
+      base = 0;
+      bad = 0;
+      return;
+    }
+    if (m <= 24 || !lev) {
+      bad = 0;
+      return;
+    }
+    if (++bad >= 2) {
+      base = m;
+      lset(lev - 1);
+    }
+  }
+  lset(lev);
+  function glass() {
+    const p = GLQ && !GLOFF ? GLQ.split(",").map(Number) : [cfg.gb, cfg.gr, cfg.ge, cfg.gd], f = (v, d) => {
+      v = Number(v);
+      return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) / 100 : d;
+    };
+    mat.uniforms.uG.value.set(f(p[0], 0.3), f(p[1], 0.7), 16 + 104 * f(p[2], 0.55), 0.9 * f(p[3], 0.4));
+  }
+  function grabBg() {
+    guard();
+    const u = mat.uniforms;
+    if (lev === 1 && bg && u.uHas.value && ++fr & 1) return;
+    if (!lev || GLOFF || bgBad || renderer.getRenderTarget()) {
+      u.uHas.value = 0;
+      return;
+    }
+    try {
+      renderer.getDrawingBufferSize(bs);
+      c0.set(-0.5, -0.5, 0);
+      mesh.localToWorld(c0).project(camera);
+      c1.set(0.5, 0.5, 0);
+      mesh.localToWorld(c1).project(camera);
+      const x0 = (c0.x * 0.5 + 0.5) * bs.x, y0 = (c0.y * 0.5 + 0.5) * bs.y, gw = (c1.x - c0.x) * 0.5 * bs.x, gh = (c1.y - c0.y) * 0.5 * bs.y;
+      if (!(gw > 8 && gh > 8)) {
+        u.uHas.value = 0;
+        return;
+      }
+      const R = gw * 0.042 * u.uG.value.x, pad = Math.ceil(gw * 0.045) + 4, w = Math.min(bs.x, Math.ceil(gw) + pad * 2), h = Math.min(bs.y, Math.ceil(gh) + pad * 2);
+      if (!bg || Math.abs(bg.image.width - w) > 2 || Math.abs(bg.image.height - h) > 2 || bg.image.width > bs.x || bg.image.height > bs.y) {
+        if (bg) bg.dispose();
+        bg = new THREE.FramebufferTexture(w, h);
+        bg.generateMipmaps = true;
+        bg.minFilter = THREE.LinearMipmapLinearFilter;
+        bg.magFilter = THREE.LinearFilter;
+        renderer.initTexture(bg);
+        u.uBg.value = bg;
+      }
+      const tw = bg.image.width, th = bg.image.height, ox = Math.max(0, Math.min(bs.x - tw, Math.floor(x0) - pad)), oy2 = Math.max(0, Math.min(bs.y - th, Math.floor(y0) - pad));
+      const gl = renderer.getContext();
+      renderer.state.bindTexture(gl.TEXTURE_2D, renderer.properties.get(bg).__webglTexture);
+      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ox, oy2, tw, th);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      renderer.state.unbindTexture();
+      u.uBO.value.set(ox, oy2);
+      u.uBS.value.set(tw, th);
+      u.uBl.value = R;
+      u.uK.value = gw / W;
+      u.uHas.value = 1;
+    } catch (e) {
+      bgBad = true;
+      u.uHas.value = 0;
+      console.warn("chat3d: просте скло", e);
+    }
+  }
+  glass();
   const D = 2, MAXA = 10 * Math.PI / 180, LAG = qs.get("c3lag") === "1", SPR = !LAG && qs.get("c3rigid") !== "1";
   mesh.frustumCulled = false;
   const prevW = new THREE.Vector3(), vel = new THREE.Vector3(), off = new THREE.Vector3();
@@ -340,8 +462,9 @@ function initChat3d({ scene, THREE, camera, renderer, qs, CH }) {
     }
     camera.updateMatrixWorld();
     const asp = camera.aspect || 16 / 9, halfH = D * Math.tan(camera.fov * Math.PI / 360), halfW = halfH * asp;
+    const vo = camera.view && camera.view.enabled ? camera.view : null, vsx = vo ? vo.offsetX / vo.fullWidth * 2 * halfW : 0, vsy = vo ? -vo.offsetY / vo.fullHeight * 2 * halfH : 0;
     const FR0 = 0.34 * (W / 832) * SZ[cfg.sz], FR = asp < 1 ? Math.min(0.95, FR0 * 1.9) : Math.min(0.6, FR0), wP = 2 * halfW * FR, hP = wP * H / W, m = 2 * halfW * (asp < 1 ? 0.03 : 0.0115);
-    tgt.set(-halfW + m + wP / 2, -halfH + m + hP / 2, -D);
+    tgt.set(vsx - halfW + m + wP / 2, vsy - halfH + m + hP / 2, -D);
     camera.localToWorld(tgt);
     camera.getWorldQuaternion(cq);
     if (!init) {
@@ -353,7 +476,7 @@ function initChat3d({ scene, THREE, camera, renderer, qs, CH }) {
     mesh.position.lerp(tgt, k);
     loc.copy(mesh.position);
     camera.worldToLocal(loc);
-    v3.set(-halfW + m + wP / 2, -halfH + m + hP / 2, -D);
+    v3.set(vsx - halfW + m + wP / 2, vsy - halfH + m + hP / 2, -D);
     loc.sub(v3);
     const lim = 2 * halfW * 0.05;
     if (loc.length() > lim) {
@@ -369,7 +492,7 @@ function initChat3d({ scene, THREE, camera, renderer, qs, CH }) {
         off.set(0, 0, 0);
         init2 = true;
       }
-      v3.set(-halfW + m + wP / 2, -halfH + m + hP / 2, -D);
+      v3.set(vsx - halfW + m + wP / 2, vsy - halfH + m + hP / 2, -D);
       loc.copy(prevW);
       camera.worldToLocal(loc);
       loc.sub(v3);
@@ -413,6 +536,7 @@ function initChat3d({ scene, THREE, camera, renderer, qs, CH }) {
     const tn = forceN != null ? forceN : window.__vechir && window.__vechir.v > 0.3 ? 1 : 0;
     night += Math.max(-dt * 0.5, Math.min(dt * 0.5, tn - night));
     mat.uniforms.uNight.value = night;
+    grabBg();
   };
   try {
     document.querySelectorAll("#efChat .rows .ro").forEach((r) => {
@@ -433,10 +557,14 @@ function initChat3d({ scene, THREE, camera, renderer, qs, CH }) {
   window.__efirChatCfg = () => {
     build();
     full();
+    glass();
   };
   window.__efir = window.__efir || {};
   window.__efir.w3d = w3d;
-  window.__efir.c3 = { mesh, redraw: full, frost: () => frost, mat, st: () => ({ oy, ov, lines: lines.length, wait: wait.length, imgs: imgs.size, off: off.length() }) };
+  window.__efir.c3 = { lev: (n) => n == null ? lev : (lset(n), lev), glass: () => {
+    readCfg();
+    glass();
+  }, mesh, redraw: full, frost: () => frost, mat, st: () => ({ oy, ov, lines: lines.length, wait: wait.length, imgs: imgs.size, off: off.length() }) };
   return { mesh, w3d };
 }
 export {

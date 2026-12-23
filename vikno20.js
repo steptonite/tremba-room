@@ -1,3 +1,4 @@
+import { initPano } from "./pano20.js?v=2312_krai2";
 async function initVikno20(ctx) {
   const { scene, THREE, qs } = ctx;
   let J;
@@ -849,19 +850,13 @@ async function initVikno20(ctx) {
     }
   })();
   const PCV = new THREE.Vector3(25.5, 22, 0.765), PHR = 120, phiLen = 157.5 * Math.PI / 180, th0 = (90 - 70) * Math.PI / 180, thLen = (70 + 45) * Math.PI / 180;
-  const ptex = new THREE.TextureLoader().load("./ny/vikno20_pano.webp");
-  ptex.colorSpace = THREE.NoColorSpace;
-  ptex.anisotropy = 4;
-  const dtex = new THREE.TextureLoader().load("./ny/vikno20_pano_den.webp?v=2", () => {
-    skyMat.uniforms.uHasD.value = 1;
-  }, void 0, () => {
-  });
-  dtex.colorSpace = THREE.NoColorSpace;
-  dtex.anisotropy = 4;
+  const PN = initPano({ THREE, qs, renderer: ctx.renderer, onReady: () => {
+    skyMat.uniforms.uHasD.value = PN.d.ok ? 1 : 0;
+  } });
   const skyMat = new THREE.ShaderMaterial({
-    uniforms: { map: { value: ptex }, mapD: { value: dtex }, uHasD: { value: 0 }, uExpN: { value: +(qs.get("v20exp") || 0.12) }, uNight: { value: 0 }, uDeep: { value: 0 }, uT: { value: 0 }, uPC: { value: PCV }, uFl: { value: new THREE.Vector3(+(qs.get("v20g") || -30), +(qs.get("v20g") || -30) + 10.4, +(qs.get("v20r") || 62)) }, uAz: { value: +(qs.get("v20az") || -0.48) } },
+    uniforms: { map: { value: PN.n.tex }, mapD: { value: PN.d.tex }, uHasD: { value: 0 }, uExpN: { value: +(qs.get("v20exp") || 0.12) }, uNight: { value: 0 }, uDeep: { value: 0 }, mapK: { value: PN.d.tex }, uKr: { value: 0 }, mapK2: { value: PN.d.tex }, uKrMix: { value: 1 }, uKrSec: { value: new THREE.Vector4(-180, 180, -90, 90) }, uKrYaw: { value: 0 }, uT: { value: 0 }, uPC: { value: PCV }, uFl: { value: new THREE.Vector3(+(qs.get("v20g") || -30), +(qs.get("v20g") || -30) + 10.4, +(qs.get("v20r") || 62)) }, uAz: { value: +(qs.get("v20az") || -0.48) } },
     vertexShader: "varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
-    fragmentShader: `uniform sampler2D map, mapD; uniform float uNight, uDeep, uT, uAz, uHasD, uExpN; uniform vec3 uPC, uFl; varying vec3 vW;
+    fragmentShader: `uniform sampler2D map, mapD, mapK, mapK2; uniform float uKrMix, uKr, uKrYaw; uniform vec4 uKrSec; uniform float uNight, uDeep, uT, uAz, uHasD, uExpN; uniform vec3 uPC, uFl; varying vec3 vW;
       float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       /* vikno_sklo 21.12: м'яка розфокусація зовнішнього світу (крізь скло й сніг): mip-зсув + 4 відводи, без втрат fps */
       vec3 sB(sampler2D t, vec2 uv){ vec2 e = vec2(0.0008, 0.0013); return (texture2D(t, uv, 1.2).rgb * 2.0 + texture2D(t, uv + vec2(e.x, 0.0), 1.2).rgb + texture2D(t, uv - vec2(e.x, 0.0), 1.2).rgb + texture2D(t, uv + vec2(0.0, e.y), 1.2).rgb + texture2D(t, uv - vec2(0.0, e.y), 1.2).rgb) / 6.0; }
@@ -890,7 +885,9 @@ async function initVikno20(ctx) {
         float skyMn = smoothstep(0.0, 0.1, q.y) * (1.0 - smoothstep(0.03, 0.2, lum0)) * (1.0 - uDeep);
         float skyM = mix(skyMd, skyMn, uNight);
         c = mix(p, c, skyM);
-        c = mix(c, vec3(0.8, 0.85, 0.9) * (1.0 - uNight * 0.6), 0.07 * exp(-abs(q.y) * 12.0) * (1.0 - uNight * uDeep)); c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))) * 0.94 + 0.04, 0.12); /* трохи нижчий контраст і насиченість: далеко, крізь скло */ /* серпанок лише біля горизонту, вночі без нього */
+        if (uKr > 0.0) { float mid = 0.5 * (uKrSec.x + uKrSec.y), az = mod(degrees(atan(q.z, q.x)) + uKrYaw - mid + 180.0, 360.0) - 180.0 + mid, el = degrees(asin(clamp(q.y, -1.0, 1.0)));
+          vec2 kuv = clamp(vec2((az - uKrSec.x) / (uKrSec.y - uKrSec.x), (el - uKrSec.z) / (uKrSec.w - uKrSec.z)), 0.0, 1.0); vec3 k = sB(mapK, kuv); if (uKrMix < 1.0) k = mix(sB(mapK2, kuv), k, uKrMix); k = mix(k, vec3(0.70) + 0.16 * (1.0 - exp(-(k - 0.70) / 0.16)), step(vec3(0.70), k)); c = mix(c, k, uKr); } /* krai: краєвид має свій час доби, не темнимо */
+        float nKr = uNight * (1.0 - uKr); c = mix(c, vec3(0.8, 0.85, 0.9) * (1.0 - nKr * 0.6), 0.07 * exp(-abs(q.y) * 12.0) * (1.0 - nKr * uDeep)); c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))) * 0.94 + 0.04, 0.12); /* трохи нижчий контраст і насиченість: далеко, крізь скло */ /* серпанок лише біля горизонту, вночі без нього */
         gl_FragColor = vec4(c, 1.0); }`,
     side: THREE.DoubleSide,
     toneMapped: false,
@@ -1248,7 +1245,19 @@ async function initVikno20(ctx) {
       if (aL) hqSash.quaternion.setFromAxisAngle(aL, leaf.rotation.y).multiply(hqSash.userData.rest);
       else hqSash.rotation.y = leaf.rotation.y;
     }
-    skyMat.uniforms.uNight.value = nv;
+    const nvS = PN.sky(nv);
+    skyMat.uniforms.uNight.value = nvS;
+    {
+      const K = PN.kr, U = skyMat.uniforms;
+      U.uKr.value = K.tex ? K.k : 0;
+      if (K.tex) {
+        U.mapK.value = K.tex;
+        U.uKrSec.value.fromArray(K.sec);
+        U.uKrYaw.value = K.yaw;
+      } else U.mapK.value = PN.d.tex;
+      U.uKrMix.value = K.old ? K.mix : 1;
+      U.mapK2.value = K.old || PN.d.tex;
+    }
     nk += (e - nk) * 0.15;
     if (!splatRef) {
       scene.traverse((o2) => {
@@ -1271,7 +1280,15 @@ async function initVikno20(ctx) {
     amb.intensity = 1.45 * sk;
     dl.color.setRGB(mRGB.r * (1 + 0.18 * warm), mRGB.g * (1 + 0.04 * warm), mRGB.b * (1 - 0.1 * warm));
     dl.intensity = 1.7 * sk;
-    skyMat.uniforms.uNight.value = nv;
+    {
+      const kt = PN.kr.tint;
+      if (kt) for (const q of [amb.color, dl.color]) {
+        q.r *= kt[0];
+        q.g *= kt[1];
+        q.b *= kt[2];
+      }
+    }
+    skyMat.uniforms.uNight.value = nvS;
     glMat.uniforms.uK.value = mAvg;
     skyMat.uniforms.uDeep.value = deepK;
     for (const m of [mat, matP, matS, matG, matK, matW, ...glbMats]) m.emissive.setRGB(0.05 * mRGB.r, 0.05 * mRGB.g, 0.05 * mRGB.b);
@@ -1347,7 +1364,7 @@ async function initVikno20(ctx) {
   }
   window.__vikno20 = { get open() {
     return openTo === 1;
-  }, set: (b, d) => openApi.set(b, d), toggle: () => openApi.toggle(), root, leaf, normal: n.toArray(), u: u.toArray(), v: v.toArray(), W, H, dev };
+  }, set: (b, d) => openApi.set(b, d), toggle: () => openApi.toggle(), root, leaf, normal: n.toArray(), u: u.toArray(), v: v.toArray(), W, H, dev, pano: PN.st, krai: PN.kr };
   console.log("vikno20 W×H", W.toFixed(2), H.toFixed(2), "n", n.toArray().map((x) => +x.toFixed(4)), "відхил кутів від площини", dev.toFixed(3));
 }
 export {

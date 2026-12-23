@@ -67,7 +67,7 @@ const reloadWith = (n, v) => {
 };
 const CAMN = [["диван", "!камера диван"], ["стіл", "!камера стіл"], ["стелаж", "!камера стелаж"], ["двері", "!камера двері"], ["екран", "!камера екран"], ["кімната", "!камера кімната"]];
 const ecfg = () => {
-  const o = { show: 1, w: 1, h: 10, sz: 1, proj: 0 };
+  const o = { show: 1, w: 1, h: 10, sz: 1, proj: 0, gb: 30, gr: 70, ge: 55, gd: 40 };
   try {
     Object.assign(o, JSON.parse(LS("ef_chat") || "{}"));
   } catch {
@@ -82,30 +82,121 @@ const ecfg = () => {
   } catch {
   }
 };
+const GLP = { liq: [30, 70, 55, 40], mat: [75, 35, 35, 50], clr: [0, 45, 40, 30] }, gls = (o) => {
+  LS("ef_chat", JSON.stringify(Object.assign(ecfg(), o)));
+  try {
+    window.__efir.c3.glass();
+  } catch {
+  }
+};
+const glsP = (n) => {
+  const [gb, gr, ge, gd] = GLP[n];
+  gls({ gb, gr, ge, gd });
+  refresh.forEach((f) => f());
+}, glsN = () => {
+  const e = ecfg();
+  return Object.keys(GLP).find((n) => String(GLP[n]) === String([e.gb, e.gr, e.ge, e.gd])) || null;
+};
+const c3On = () => efirOn() && !!(window.__efir.c3 && window.__efir.c3.glass);
 const efirOn = () => !!(window.__efir && html.classList.contains("efir"));
+const MONN = { 0: "лівий край", 1: "лівий", 2: "центр верх", 3: "центр", 4: "правий", 5: "правий край" };
+const monList = () => {
+  try {
+    return window.__monitor.table().map((r) => [r.n, r.idx, MONN[r.idx] || "монітор"]);
+  } catch {
+    return [];
+  }
+};
+const mst = () => {
+  try {
+    return window.__monitor.state();
+  } catch {
+    return { ov: {} };
+  }
+};
+const monOk = () => monList().length > 0;
+const msay = (cmd) => {
+  const K = window.__kr, t = K && K.toast;
+  if (!K) return false;
+  const no = (m) => {
+    try {
+      t.call(K, m, false);
+    } catch {
+    }
+    return false;
+  };
+  if (!window.__monitor) return no("Монітори ще вантажаться або вимкнені (?monc=0)");
+  if (window.__cmdMode && window.__cmdMode.get() === "off") return no("Команди вимкнено: вкладка «Чат» → Усі або Лише модери");
+  if (cmd === "!монітор назад" && !mst().active) return no("Камера й так не на моніторі");
+  let said = null;
+  K.toast = (m, ok) => {
+    said = ok !== false;
+    return t.call(K, m, ok);
+  };
+  try {
+    say(cmd);
+  } finally {
+    K.toast = t;
+  }
+  const pr = /^!проєктор (чат|картка|авто)$/.exec(cmd);
+  if (pr) return !mst().proj && kst().canvas === { "чат": "chat", "картка": "card", "авто": "auto" }[pr[1]] ? true : no("Зачекай мить і натисни ще раз");
+  return said === null ? no("Зачекай 2 с і натисни ще раз") : said;
+};
+const MKIND = [["Кліпи", "кліпи"], ["Чат", "чат"], ["Картка", "картка"], ["Гримні", "гримні"], ["Авто", "авто"]], MKV = { clips: "кліпи", chat: "чат", card: "картка", hrymni: "гримні" };
+const monCam = () => ({ t: "seg", ok: monOk, l: "Монітор", o: monList().map(([n, , s]) => [n + " · " + s, n]).concat([["наступний", "next"], ["назад", "назад"]]), get: () => mst().active ? mst().n : null, set: (v) => msay(v === "next" ? "!монітор" : "!монітор " + v), c: "!монітор N | назад" });
+const monSound = () => ({ t: "seg", ok: monOk, l: "Звук монітора", o: monList().map(([n]) => [String(n), n]).concat([["вимк", "off"]]), get: () => mst().sound || "off", set: (v) => v !== "off" ? msay("!монітор " + v + " звук on") : msay("!монітор " + (mst().sound || mst().n || 2) + " звук off"), c: "!монітор N звук on | off" });
+const monProj = () => ({ t: "seg", ok: monOk, l: "На проєкторі", o: [["Кліпи", "кліпи"], ["Чат", "чат"], ["Картка", "картка"], ["Авто", "авто"]], get: () => mst().proj ? "кліпи" : { chat: "чат", card: "картка", auto: "авто" }[kst().canvas], set: (v) => msay("!проєктор " + v), c: "!проєктор" });
+const monShow = () => monList().map(([n, idx, s]) => ({ t: "seg", ok: monOk, l: n + " · " + s, o: MKIND, get: () => MKV[(mst().ov || {})[idx]] || "авто", set: (v) => msay("!монітор " + n + " " + v), c: "!монітор " + n + " …" }));
+const goScene = (s) => {
+  const u = new URL(location.href);
+  ["obs", "lock", "test"].forEach((k) => u.searchParams.delete(k));
+  u.searchParams.set("scene", s);
+  if (s === "efir2") u.searchParams.set("efir", "1");
+  else u.searchParams.delete("efir");
+  location.href = u.href;
+};
 const TABS = [
   ["cam", "Камера", I.cam, () => [
-    { t: "seg", l: "Камера", o: [["Вільно", 1], ["Обліт", 2], ["За Нейтаном", 3], ["Очима Нейтана", 4]], get: () => window.__camMode && window.__camMode.get(), set: (v) => window.__camMode.set(v), c: "1 2 3 4" },
-    { t: "btns", l: "Показати", b: [["вид зверху", () => {
+    { t: "h", l: "Режим" },
+    { t: "seg", l: "Камера", p: "cam", o: [["Вільно", 1], ["Обліт", 2], ["За Нейтаном", 3], ["Очима Нейтана", 4]], get: () => window.__camMode && window.__camMode.get(), set: (v) => window.__camMode.set(v), c: "1 2 3 4" },
+    { t: "tog", l: "Камера стоїть", get: () => !!(window.__kamStop && window.__kamStop.holding()), set: () => say(window.__kamStop && window.__kamStop.holding() ? "!кам пуск" : "!кам стоп"), c: "!кам стоп | пуск" },
+    { t: "h", l: "Куди дивитись" },
+    { t: "btns", l: "Місце", b: CAMN.map(([n, c]) => [n, () => say(c)]), c: "!камера" },
+    monCam(),
+    { t: "btns", l: "Вид зверху", b: [["показати", () => {
       close();
       return import("./topview.js?v=1").then((m) => m.on());
     }]], c: "Esc — назад" },
-    { t: "btns", l: "Огляд з місця", b: CAMN.map(([n, c]) => [n, () => say(c)]), c: "!камера" },
-    { t: "btns", l: "Польоти", b: [["проліт", () => document.getElementById("bD1").click(), () => !!document.getElementById("bD1")], ["розворот", () => document.getElementById("bD2").click(), () => !!document.getElementById("bD2")], ["обліт столу", () => document.getElementById("bD3").click(), () => !!document.getElementById("bD3")], ["великий обліт", () => say("!обліт")], ["назад", () => document.getElementById("bD4").click(), () => !!document.getElementById("bD4")], ["зупинити", () => say("!стоп")]], c: "!дрон !обліт" },
-    { t: "flag", l: "Тур-автопілот у простої", n: "tour", on: "1", off: "0" },
-    { t: "rng", l: "Кут огляду", min: 35, max: 90, step: 1, get: () => Math.round(window.__app.camera.fov), set: (v) => window.__setFov && window.__setFov(+v), c: "" }
+    { t: "h", l: "Рух" },
+    { t: "btns", l: "Крок", b: ["вперед", "назад", "вліво", "вправо"].map((d) => [d, () => say("!крок " + d + " 1")]), c: "!крок вперед 5, вправо 5" },
+    { t: "btns", ok: () => qs.get("camcmd") !== "0", l: "Поворот", b: ["ліво", "право", "вгору", "вниз", "ближче", "далі"].map((d) => [d, () => say("!кам " + d)]), c: "!кам … N" },
+    { t: "btns", l: "Політ", b: [["проліт", () => document.getElementById("bD1").click(), () => !!document.getElementById("bD1")], ["розворот", () => document.getElementById("bD2").click(), () => !!document.getElementById("bD2")], ["обліт столу", () => document.getElementById("bD3").click(), () => !!document.getElementById("bD3")], ["великий обліт", () => say("!обліт")], ["коло", () => say("!режим 5")], ["панорама", () => say("!режим 6")], ["оберт 360", () => say("!режим 7"), () => qs.get("cam360") !== "0"], ["назад", () => document.getElementById("bD4").click(), () => !!document.getElementById("bD4")], ["зупинити", () => say("!стоп")]], c: "!дрон !обліт" },
+    { t: "fold", l: "Додатково", items: [
+      { t: "tog", l: "Легке зависання", get: () => !!(window.__kamStop && window.__kamStop.alive()), set: () => say(window.__kamStop && window.__kamStop.alive() ? "!кам жива off" : "!кам жива on"), c: "!кам жива on | off" },
+      { t: "rng", l: "Кут огляду", p: "fov", min: 35, max: 90, step: 1, get: () => Math.round(window.__app.camera.fov), set: (v) => window.__setFov && window.__setFov(+v), c: "" },
+      { t: "btns", l: "Стартовий вид", b: [["запам'ятати цей", () => !!(window.__zber && window.__zber.view())], ["скинути", () => !!(window.__zber && window.__zber.viewClear())]], c: "звідки починати" },
+      { t: "flag", l: "Тур-автопілот у простої", n: "tour", on: "1", off: "0" }
+    ] }
   ]],
-  ["scene", "Сцена", I.scene, () => [
-    /* mood0 19.12: блок «Настрій» прибрано */
+  ["scene", "Світло й вікно", I.scene, () => [
+    { t: "h", l: "Світло" },
     { t: "seg", l: "Освітлення", o: [["День", 0], ["Вечір", 1], ["Ніч", 2]], get: () => window.__light ? window.__light.NAMES.indexOf(window.__light.state) : 0, set: (v) => window.__light && window.__light.set(+v), c: "!день !вечір !ніч !світло" },
     { t: "tog", l: "Гірлянда", get: () => !!kst().girOn, set: () => {
       const on = !!kst().girOn;
       say(on ? "!гірлянда off" : "!гірлянда on");
     }, c: "!гірлянда" },
+    { t: "flag", l: "Вогонь", n: "fire", on: "1" },
+    { t: "h", l: "Вікно" },
+    { t: "tiles", ok: () => !!window.__krai, l: "За вікном", o: () => window.__krai.tiles(), get: () => window.__krai && window.__krai.get(), set: (v) => !!window.__krai && window.__krai.set(v), c: "!краєвид" },
+    { t: "rng", ok: () => !!window.__krai, l: "Світло від краєвиду", min: 0, max: 100, step: 1, get: () => window.__krai ? window.__krai.strength() : 100, set: (v) => window.__krai && window.__krai.setStrength(+v), c: "0 — кімната як без краєвиду" },
     { t: "btns", ok: () => !!window.__vikno20, l: "Стулка вікна", b: [["відкрити", () => window.__vikno20 && window.__vikno20.set(true)], ["закрити", () => window.__vikno20 && window.__vikno20.set(false)]], c: "!стулка" },
+    { t: "btns", ok: () => !!window.__vikno && new URLSearchParams(location.search).get("tram") === "1", l: "Вікно", b: [["трамвай", () => window.__vikno && window.__vikno.tram()]], c: "" },
+    { t: "fold", l: "Додатково", items: [{ t: "flag", l: "3D-вікно", n: "v3d", on: "1", off: "0" }] }
+  ]],
+  ["snow", "Сніг і Нейтан", I.dog, () => [
+    { t: "h", l: "Погода" },
     { t: "btns", l: "Сніг", b: [["пішов сніг", () => say("!сніг")], ["назавжди", () => say("!сніг назавжди")], ["стоп", () => say("!сніг стоп")], ["струсити", () => say("!струсни")], ["кинути сніжку", () => say("!сніжка")]], c: "!сніг !сніжка" },
-    { t: "btns", ok: () => !!(window.__ny && window.__ny.bliz), l: "Завірюха", b: [["завірюха", () => window.__ny && window.__ny.bliz(true)], ["тане", () => window.__ny && window.__ny.bliz(false)], ["прибрати", () => window.__ny && window.__ny.blizReset()], ["вітер: вікно", () => window.__ny && window.__ny.blizWind(1)], ["вітер: зверху", () => window.__ny && window.__ny.blizWind(0)]], c: "сніг по пояс, камера над ним" },
-    { t: "rng", l: "Сніг: мало … завал", min: 0, max: 100, step: 1, get: () => {
+    { t: "rng", l: "Скільки снігу", min: 0, max: 100, step: 1, get: () => {
       try {
         return window.__ny.snowAmount();
       } catch {
@@ -117,7 +208,7 @@ const TABS = [
       } catch {
       }
     }, c: "0 — майже нічого, 50 — звичайно, 100 — завал (до 60 см)" },
-    { t: "rng", l: "Сніг: рівень", min: 0, max: 3, step: 1, get: () => {
+    { t: "rng", l: "Уже лежить", p: "snowlvl", min: 0, max: 3, step: 1, get: () => {
       try {
         return window.__ny.level();
       } catch {
@@ -129,77 +220,103 @@ const TABS = [
       } catch {
       }
     }, c: "" },
-    { t: "flag", l: "Вогонь", n: "fire", on: "1" },
-    /* prybyr2: прибрано пункти, що не працюють під Atlas: туман, піаніно, пил, промінь, 3D-двері, монітори, кнопки дверей (?fog=1 ?piano=1 ?cine ?door3d=1 ?mon=1 лишаються для розробника) */
-    { t: "flag", l: "3D-вікно", n: "v3d", on: "1", off: "0" },
-    { t: "btns", ok: () => !!window.__vikno && new URLSearchParams(location.search).get("tram") === "1", l: "Вікно", b: [["трамвай", () => window.__vikno && window.__vikno.tram()]], c: "" }
-  ]],
-  ["dog", "Нейтан", I.dog, () => [
-    { t: "btns", l: "Команди", b: [["покликати", () => say("!нейтан")], ["на диван", () => say("!нейтан диван")], ["у крісло", () => say("!нейтан крісло")], ["стрибнути", () => say("!нейтан стрибай")], ["прогнати", () => say("!геть нейтан")]], c: "!нейтан" },
+    { t: "btns", ok: () => !!(window.__ny && window.__ny.bliz), l: "Завірюха", b: [["завірюха", () => window.__ny && window.__ny.bliz(true)], ["тане", () => window.__ny && window.__ny.bliz(false)], ["прибрати", () => window.__ny && window.__ny.blizReset()], ["вітер: вікно", () => window.__ny && window.__ny.blizWind(1)], ["вітер: зверху", () => window.__ny && window.__ny.blizWind(0)]], c: "сніг по пояс, камера над ним" },
+    { t: "h", l: "Пес" },
+    { t: "btns", l: "Нейтан", b: [["покликати", () => say("!нейтан")], ["на диван", () => say("!нейтан диван")], ["у крісло", () => say("!нейтан крісло")], ["сидіти", () => say("!нейтан сидіти")], ["стрибнути", () => say("!нейтан стрибай")], ["бігай", () => say("!нейтан бігай")], ["струсись", () => say("!нейтан струсись")], ["прогнати", () => say("!геть нейтан")]], c: "!нейтан" },
     { t: "flag", l: "Показувати в кімнаті", n: "neytan", on: "1", off: "0", live: "neytan", truth: () => !!(window.__neytan && window.__neytan.root && window.__neytan.root.visible) }
   ]],
-  ["ev", "Ефір", I.ev, () => [
-    { t: "memo", ok: () => new URLSearchParams(location.search).get("mem") === "1", l: "Запис «пам'ятаю»" },
+  ["scr", "Екрани", I.lay, () => [
+    { t: "h", l: "Проєктор" },
+    monProj(),
+    { t: "seg", ok: () => !monOk(), l: "На проєкторі", o: [["Чат", "чат"], ["Картка", "картка"], ["Авто", "авто"]], get: () => ({ chat: "чат", card: "картка", auto: "авто" })[kst().canvas] || kst().canvas, set: (v) => say("!полотно " + v), c: "!полотно" },
+    { t: "tog", ok: () => !!window.__setNyr, l: "Відлік до Нового року", get: () => !!(window.__nyr && window.__nyr.on), set: () => window.__setNyr(!window.__nyr.on), c: "!відлік on | off" },
+    /* k32c */
+    { t: "fold", l: "Вигляд проєктора", items: [
+      { t: "seg", l: "Тема", o: [["Темна", "темний"], ["Ніч", "ніч"], ["Прозора", "скло"]], get: () => (kst().bg || {}).m, set: (v) => say("!фон " + v), c: "!фон" },
+      { t: "color", l: "Свій колір фону", set: (v) => say("!фон " + v), c: "!фон #hex" },
+      { t: "rng", l: "Розмір шрифту", p: "chatkk", min: 0.6, max: 2, step: 0.1, get: () => window.__chatKk || 1, set: (v) => {
+        window.__chatKk = +v;
+        window.__chatScale && window.__chatScale(+v);
+      }, c: "" },
+      { t: "flag", l: "Сховати аватарку на картці", n: "noavatar", on: "1" },
+      { t: "btns", l: "Розкладка", b: [["редагувати", () => {
+        close();
+        say("!редагувати");
+      }], ["скинути", () => say("!скинути")]], c: "!редагувати" }
+    ] },
+    { t: "h", l: "Монітори на столі" },
+    ...monShow(),
+    monSound()
+  ]],
+  ["chat", "Чат", I.chat, () => [
+    { t: "h", l: "Хто керує" },
+    { t: "seg", l: "Команди з чату", p: "cmd", o: [["Усі", "all"], ["Лише модери", "mods"], ["Вимкнено", "off"]], get: () => window.__cmdMode && window.__cmdMode.get(), set: (v) => window.__cmdMode && window.__cmdMode.set(v), c: "!команди усі | модери | вимк" },
+    { t: "h", l: "Розмір" },
+    { t: "btns", l: "Розмір чату", b: [["менше", () => say("!чат-")], ["більше", () => say("!чат+")]], c: "!чат- !чат+ · в ефірі й на проєкторі" },
+    { t: "h", l: "Чат в ефірі" },
+    { t: "info", ok: () => !efirOn(), l: "Вигляд чату в ефірі з'явиться тут, коли ввімкнений «Ефір 2×2» (вкладка «Ефір»)." },
+    { t: "tog", ok: efirOn, l: "Наш чат в ефірі", get: () => !!ecfg().show, set: () => esave("show", ecfg().show ? 0 : 1), c: "вимкни, якщо лишаєте свій Twitch-чат" },
+    { t: "seg", ok: efirOn, l: "Де чат", o: [["Ліво", "ліво"], ["Центр", "центр"], ["Право", "право"]], get: () => null, set: (v) => say("!чат " + v), c: "!чат" },
+    { t: "seg", ok: efirOn, l: "Ширина", o: [["Вузький", 0], ["Середній", 1], ["Широкий", 2]], get: () => ecfg().w, set: (v) => esave("w", v), c: "" },
+    { t: "seg", ok: efirOn, l: "Висота", o: [["6 рядків", 6], ["10", 10], ["14", 14], ["20", 20]], get: () => ecfg().h, set: (v) => esave("h", v), c: "" },
+    { t: "seg", ok: efirOn, l: "Текст", o: [["Менший", 0], ["Звичайний", 1], ["Більший", 2]], get: () => ecfg().sz, set: (v) => esave("sz", v), c: "" },
+    { t: "seg", ok: c3On, l: "Скло чату", o: [["Рідке", "liq"], ["Матове", "mat"], ["Прозоре", "clr"]], get: glsN, set: glsP, c: "" },
+    { t: "fold", ok: c3On, l: "Скло: точно", items: [
+      { t: "rng", ok: c3On, l: "Заломлення", min: 0, max: 100, step: 1, get: () => ecfg().gr, set: (v) => gls({ gr: +v }), c: "" },
+      { t: "rng", ok: c3On, l: "Ширина краю", min: 0, max: 100, step: 1, get: () => ecfg().ge, set: (v) => gls({ ge: +v }), c: "" },
+      { t: "rng", ok: c3On, l: "Мутність", min: 0, max: 100, step: 1, get: () => ecfg().gb, set: (v) => gls({ gb: +v }), c: "" },
+      { t: "rng", ok: c3On, l: "Затемнення", min: 0, max: 100, step: 1, get: () => ecfg().gd, set: (v) => gls({ gd: +v }), c: "більше = текст чіткіший" }
+    ] },
+    { t: "h", l: "Перевірка" },
+    { t: "tog", l: "Тестовий чат", get: () => !!(window.__chatStub && window.__chatStub.on), set: () => import("./chat_zaglushka.js?v=1").then((m) => m.toggle()), c: "вигадані повідомлення для перевірки вигляду; у Twitch нічого не шле" },
     { t: "btn", l: "Повідомлення в чат", v: "Надіслати", f: () => {
       const t = ["привіт!", "який кльовий кабінет", "Нейтан красунчик", "!сніжка"][Math.random() * 4 | 0];
       (window.__addMsg || (() => {
       }))(nick(), t, { color: "#" + (Math.random() * 16777215 | 0).toString(16).padStart(6, "0") });
-    }, c: "" },
+    }, c: "" }
+  ]],
+  ["ev", "Ефір", I.ev, () => [
+    { t: "h", l: "Сцена" },
+    { t: "seg", l: "Що на екрані", o: [["Кімната", "room"], ["Ефір 2×2", "efir2"]], get: () => efirOn() ? "efir2" : "room", set: (v) => {
+      goScene(v);
+    }, c: "сторінка перезавантажиться" },
+    { t: "h", l: "OBS" },
+    { t: "btn", l: "Посилання для OBS", v: "Копіювати", f: () => {
+      const u = new URL(location.href);
+      ["scene", "efir", "lock", "obs"].forEach((k) => u.searchParams.delete(k));
+      u.searchParams.set("scene", document.documentElement.classList.contains("efir") ? "efir2" : "room");
+      u.searchParams.set("lock", "1");
+      window.__zber && window.__zber.link(u);
+      const t = u.href;
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).catch(() => {
+        const a = document.createElement("textarea");
+        a.value = t;
+        document.body.appendChild(a);
+        a.select();
+        try {
+          document.execCommand("copy");
+        } catch (_) {
+        }
+        a.remove();
+      });
+      alert("Скопійовано. Додай як Browser Source 1920×1080:\n" + t.split("#")[0] + (t.includes("#s=") ? "\n(разом із твоїми налаштуваннями)" : "") + "\nНе вмикай “Вимикати джерело, коли воно не видиме” і “Оновити браузер, коли сцена стає активною”: кімната засинає сама й прокидається одразу.\nВ інші сцени додавай це саме джерело, а не нове.");
+    } },
+    { t: "btn", ok: () => ["lock", "obs", "test"].some((k) => qs.has(k)), l: "Вийти зі спеціального режиму", v: "Вийти", f: () => {
+      const u = new URL(location.href);
+      ["efir", "scene", "lock", "obs", "test"].forEach((k) => u.searchParams.delete(k));
+      location.href = u.href;
+    } },
+    { t: "h", l: "Показати подію" },
+    { t: "info", ok: () => !efirOn(), l: "Події запускаються в сцені «Ефір 2×2»: увімкни її вище." },
+    { t: "btns", ok: efirOn, l: "Подія", b: [["Донат у банку", "1"], ["Підписка", "2"], ["Гіфт 5 сабів", "3"], ["Рейд", "4"], ["Мані трейн", "5"]].map(([n, k]) => [n, () => window.__efir.key(k)]), c: "" },
+    { t: "h", l: "На екрані" },
     { t: "jar", l: "Збір у банці" },
     { t: "flag", l: "Лічильник підписників", n: "subs", on: "1" },
     { t: "flag", l: "Підпис-бренд", n: "brand", on: "1" },
-    { t: "efir", l: "Донат у банку", k: "1" },
-    { t: "efir", l: "Підписка", k: "2" },
-    { t: "efir", l: "Гіфт 5 сабів", k: "3" },
-    { t: "efir", l: "Рейд", k: "4" },
-    { t: "efir", l: "Мані трейн", k: "5" }
+    { t: "memo", ok: () => new URLSearchParams(location.search).get("mem") === "1", l: "Запис «пам'ятаю»" }
   ]],
-  ["chat", "Чат", I.chat, () => [
-    { t: "seg", l: "Команди з чату", o: [["Усі", "all"], ["Лише модери", "mods"], ["Вимкнено", "off"]], get: () => window.__cmdMode && window.__cmdMode.get(), set: (v) => window.__cmdMode && window.__cmdMode.set(v), c: "!команди усі | модери | вимк" },
-    { t: "tog", ok: efirOn, l: "Наш чат в ефірі", get: () => !!ecfg().show, set: () => esave("show", ecfg().show ? 0 : 1), c: "вимкни, якщо лишаєте свій Twitch-чат" },
-    { t: "seg", ok: efirOn, l: "Ширина", o: [["Вузький", 0], ["Середній", 1], ["Широкий", 2]], get: () => ecfg().w, set: (v) => esave("w", v), c: "" },
-    { t: "seg", ok: efirOn, l: "Висота", o: [["6 рядків", 6], ["10", 10], ["14", 14], ["20", 20]], get: () => ecfg().h, set: (v) => esave("h", v), c: "" },
-    { t: "seg", ok: efirOn, l: "Текст", o: [["Менший", 0], ["Звичайний", 1], ["Більший", 2]], get: () => ecfg().sz, set: (v) => esave("sz", v), c: "" },
-    { t: "tog", l: "Чат на проектор", get: () => !!ecfg().proj, set: () => {
-      const v = ecfg().proj ? 0 : 1;
-      esave("proj", v);
-      say(v ? "!полотно чат" : "!полотно авто");
-    }, c: "!полотно чат" },
-    { t: "tog", ok: () => !!window.__setNyr, l: "Відлік до Нового року", get: () => !!(window.__nyr && window.__nyr.on), set: () => window.__setNyr(!window.__nyr.on), c: "!відлік on | off" },
-    /* k32c */
-    { t: "tog", l: "Гримні на моніторі", get: () => {
-      const p = qs.get("ek_hrymni");
-      return p === "1" || p !== "0" && LS("ek_mon2") === "hrymni";
-    }, set: () => {
-      const p = qs.get("ek_hrymni"), on = p === "1" || p !== "0" && LS("ek_mon2") === "hrymni";
-      LS("ek_mon2", on ? "chat2" : "hrymni");
-      const u = new URL(location.href);
-      u.searchParams.delete("ek_hrymni");
-      location.href = u.href;
-    }, c: "замість чату" },
-    { t: "tog", l: "Тестовий чат (заглушка)", get: () => !!(window.__chatStub && window.__chatStub.on), set: () => import("./chat_zaglushka.js?v=1").then((m) => m.toggle()), c: "вигадані повідомлення для перевірки вигляду; у Twitch нічого не шле" }
-  ]],
-  ["mod", "Модератор", I.info, () => [
-    { t: "btns", l: "Розмір чату", b: [["менше", () => say("!чат-")], ["більше", () => say("!чат+")]], c: "!чат- !чат+" },
-    { t: "seg", l: "Де чат", o: [["Ліво", "ліво"], ["Центр", "центр"], ["Право", "право"]], get: () => null, set: (v) => say("!чат " + v), c: "!чат" },
-    { t: "fold", l: "Екран: вигляд", items: [
-      { t: "seg", l: "Тема", o: [["Темна", "темний"], ["Ніч", "ніч"], ["Прозора", "скло"]], get: () => (kst().bg || {}).m, set: (v) => say("!фон " + v), c: "!фон" },
-      { t: "color", l: "Свій колір фону", set: (v) => say("!фон " + v), c: "!фон #hex" },
-      { t: "rng", l: "Розмір шрифту чату", min: 0.6, max: 2, step: 0.1, get: () => window.__chatKk || 1, set: (v) => {
-        window.__chatKk = +v;
-        window.__chatScale && window.__chatScale(+v);
-      }, c: "" },
-      { t: "flag", l: "Сховати аватарку на картці", n: "noavatar", on: "1" }
-    ] },
-    { t: "seg", l: "Полотно", o: [["Картка", "картка"], ["Чат", "чат"], ["Авто", "авто"]], get: () => ({ картка: "картка", чат: "чат", авто: "авто" })[kst().canvas] || kst().canvas, set: (v) => say("!полотно " + v), c: "!полотно" },
-    { t: "btns", l: "Розкладка", b: [["редагувати", () => {
-      close();
-      say("!редагувати");
-    }], ["скинути", () => say("!скинути")]], c: "!редагувати" },
-    { t: "tog", l: "Звук сайту", get: () => LS("sp_snd") === "1" || qs.get("snd") === "1", set: () => {
-      LS("sp_snd", LS("sp_snd") === "1" ? "0" : "1");
-      reloadWith("snd", LS("sp_snd") === "1" ? "1" : "0");
-    }, c: "↻", rl: 1 },
+  ["site", "Сайт", I.gear, () => [
+    { t: "h", l: "Картинка і звук" },
     { t: "seg", l: "Якість", o: [["Низька", "low"], ["Авто", "auto"], ["Висока", "high"]], get: () => {
       if (qs.get("q") === "low" || qs.get("low") === "1") return "low";
       if (qs.get("q") === "high") return "high";
@@ -215,38 +332,25 @@ const TABS = [
       } catch {
       }
       reloadWith("q", null);
-    }, c: "↻", rl: 1 },
-    { t: "flag", l: "Лічильник fps", n: "fps", on: "1" },
-    { t: "fold", l: "Службове", items: [{ t: "flag", l: "Безпечна зона (затемнення країв)", n: "safe", on: "1" }, { t: "flag", l: "Клавіші команд на екрані", n: "keys", on: "1" }, { t: "flag", l: "Глядачі (viewers)", n: "viewers", on: "1" }, { t: "flag", l: "Автоматична черга (autoq)", n: "autoq", on: "1" }] },
+    }, c: "сторінка перезавантажиться", rl: 1 },
+    { t: "seg", l: "Плавність", o: [["Авто", "auto"], ["30", "30"], ["60", "60"]], get: () => {
+      const v = LS("sp_fps");
+      return v === "30" || v === "60" ? v : "auto";
+    }, set: (v) => {
+      LS("sp_fps", v);
+    }, c: "Авто: 60 кадрів у вікні, 30 в OBS і коли вікно не активне" },
+    { t: "tog", l: "Звук сайту", get: () => LS("sp_snd") === "1" || qs.get("snd") === "1", set: () => {
+      LS("sp_snd", LS("sp_snd") === "1" ? "0" : "1");
+      reloadWith("snd", LS("sp_snd") === "1" ? "1" : "0");
+    }, c: "сторінка перезавантажиться", rl: 1 },
     { t: "btn", l: "Повний екран", v: "Увімк/вимк", f: () => {
       document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {
       });
     } },
-    { t: "btn", l: "Посилання для OBS", v: "Копіювати", f: () => {
-      const u = new URL(location.href);
-      ["scene", "efir", "lock", "obs"].forEach((k) => u.searchParams.delete(k));
-      u.searchParams.set("scene", document.documentElement.classList.contains("efir") ? "efir2" : "room");
-      u.searchParams.set("lock", "1");
-      const t = u.href;
-      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).catch(() => {
-        const a = document.createElement("textarea");
-        a.value = t;
-        document.body.appendChild(a);
-        a.select();
-        try {
-          document.execCommand("copy");
-        } catch (_) {
-        }
-        a.remove();
-      });
-      alert("Скопійовано. Додай як Browser Source 1920×1080:\n" + t);
-    } },
-    { t: "btn", l: "Вийти зі спеціального режиму", v: "Вийти", f: () => {
-      const u = new URL(location.href);
-      ["efir", "scene", "lock", "obs", "test"].forEach((k) => u.searchParams.delete(k));
-      location.href = u.href;
-    } },
+    { t: "h", l: "Пам'ять" },
+    { t: "info", l: "Усе, що міняєш тут, запам'ятовується в цьому браузері. Для OBS скопіюй посилання." },
     { t: "btn", l: "Скинути всі налаштування", v: "Скинути", f: () => {
+      window.__zber && window.__zber.wipe();
       for (const k of ["kr_lay", "kr_state", "sp_snd", "sp_mode", "ef_jar"]) {
         try {
           localStorage.removeItem(k);
@@ -255,18 +359,78 @@ const TABS = [
       }
       location.href = location.pathname + "?nointro=1&start=0";
     }, c: "" },
-    { t: "info", l: "Команди глядачів: !сніжка !сніг !струсни !нейтан !камера <місце> !обліт !дрон " + (qs.get("mem") === "1" ? "!пам'ятаю <текст> " : "") + "!вечір !день. Клавіші: 1–4 камера, H сховати, кома — це вікно." }
+    { t: "fold", l: "Службове", items: [
+      { t: "flag", l: "Лічильник fps", n: "fps", on: "1" },
+      { t: "flag", l: "Безпечна зона (затемнення країв)", n: "safe", on: "1" },
+      { t: "flag", l: "Клавіші команд на екрані", n: "keys", on: "1" },
+      { t: "flag", l: "Глядачі (viewers)", n: "viewers", on: "1" },
+      { t: "flag", l: "Автоматична черга (autoq)", n: "autoq", on: "1" }
+    ] }
   ]]
 ];
-const CB = (l, list, c) => ({ t: "btns", l, b: list.map(([n, s]) => [n, () => say(s)]), c });
-if (qs.get("cmdtab") !== "0") TABS.push(["cmds", "Команди чату", I.q, () => [
-  ...qs.get("camcmd") === "0" ? [] : [CB("Камера: крок", [["ліво", "!кам ліво"], ["право", "!кам право"], ["вгору", "!кам вгору"], ["вниз", "!кам вниз"], ["ближче", "!кам ближче"], ["далі", "!кам далі"]], "!кам … N")],
-  CB("Режим камери", [["вільно", "!режим 1"], ["обліт", "!режим 2"], ["за Нейтаном", "!режим 3"], ["очима", "!режим 4"], ["коло", "!режим 5"], ["панорама", "!режим 6"], ...qs.get("cam360") === "0" ? [] : [["оберт 360", "!режим 7"]]], "!режим N"),
-  CB("Огляд", CAMN.concat([["обліт", "!обліт"], ["стоп", "!стоп"]]), "!камера"),
-  CB("Сніг", [["сніг", "!сніг"], ["стоп", "!сніг стоп"], ["сніжка", "!сніжка"]], "!сніг !сніжка"),
-  CB("Нейтан", [["покликати", "!нейтан"], ["сидіти", "!нейтан сидіти"], ["бігай", "!нейтан бігай"], ["струсись", "!нейтан струсись"]], "!нейтан"),
-  { t: "info", l: "Модератори й власник каналу: !кам ліво|право|вгору|вниз [градуси, типово 15], !кам ближче|далі [N = N×0.1 м, типово 0.5 м, до 3 м], !режим 1-7." }
+const CM = (l, d, s, ok) => ({ t: "cmd", l, d, say: s, ok });
+const kamOk = () => qs.get("camcmd") !== "0", kraiOk = () => !!window.__krai;
+if (qs.get("cmdtab") !== "0") TABS.push(["cmds", "Команди", I.q, () => [
+  { t: "h", l: "Для всіх" },
+  CM("!сніг", "пішов сніг; що більше ніків, то густіший", "!сніг"),
+  CM("!сніжка", "кинути сніжку, раз на 20 с з ніка", "!сніжка"),
+  CM("!нейтан", "покликати пса", "!нейтан"),
+  CM("!нейтан сидіти | бігай | струсись", "пес виконує", "!нейтан сидіти"),
+  CM("!геть нейтан", "прогнати: 3 голоси за 30 с, модератор одразу", "!геть нейтан"),
+  CM("!дрон", "проліт дрона по кімнаті", "!дрон"),
+  ...qs.get("mem") === "1" ? [CM("!пам'ятаю <текст>", "фраза на екрані, раз на 60 с з ніка", "!пам'ятаю привіт")] : [],
+  { t: "h", l: "Модератори й стример" },
+  CM("!камера <місце>", "диван, стіл, стелаж, двері, екран, кімната, нейтан, очима", "!камера диван"),
+  CM("!обліт", "великий обліт кімнати", "!обліт"),
+  CM("!стоп", "камера завмирає на місці, обліт теж; те саме, що !кам стоп", "!стоп"),
+  CM("!крок вперед 5, вправо 5", "камера робить кроки", "!крок вперед 5, вправо 5", kamOk),
+  CM("!кам стоп", "камера стоїть", "!кам стоп"),
+  CM("!кам пуск", "камера знову вільна", "!кам пуск"),
+  CM("!кам жива on | off", "легке зависання", "!кам жива on"),
+  CM("!кам ліво | право | вгору | вниз | ближче | далі N", "повернути (градуси, типово 15); ближче й далі N×0,1 м, типово 0,5 м", "!кам ліво 15", kamOk),
+  CM("!режим 1–7", "1 вільно, 2 обліт, 3 за Нейтаном, 4 очима, 5 коло, 6 панорама, 7 оберт 360", "!режим 1"),
+  CM("!монітор N", "камера до монітора N", "!монітор 2", monOk),
+  CM("!монітор", "наступний монітор", "!монітор", monOk),
+  CM("!монітор назад", "повернутись від монітора", "!монітор назад", monOk),
+  CM("!монітор N кліпи | чат | картка | гримні | авто", "що показує монітор N", "!монітор 2 авто", monOk),
+  CM("!монітор N звук on | off", "звук монітора N", "!монітор 2 звук off", monOk),
+  CM("!проєктор кліпи | чат | картка | авто", "що на проєкторі", "!проєктор авто", monOk),
+  CM("!полотно картка | чат | авто", "що на проєкторі, без кліпів", "!полотно авто"),
+  CM("!краєвид <слово>", "за вікном: " + (window.__krai && window.__krai.slova ? window.__krai.slova() : "майдан, двір, софія, кіт, кити, борщ, космос, фламінго, альпи, світанок, захід, шанхай, площа"), "!краєвид кіт", kraiOk),
+  CM("!краєвид крінж", "випадковий із п'яти: кіт, кити, борщ, космос, фламінго", "!краєвид крінж", kraiOk),
+  CM("!краєвид далі", "наступний краєвид", "!краєвид далі", kraiOk),
+  CM("!день | !вечір | !ніч", "освітлення", "!вечір"),
+  CM("!гірлянда on | off | колір", "гірлянда", "!гірлянда on"),
+  CM("!стулка", "відчинити чи зачинити вікно", "!стулка"),
+  CM("!струсни", "снігова куля", "!струсни"),
+  CM("!сніг назавжди | стоп | 0–3 | авто", "скільки снігу", "!сніг авто"),
+  CM("!сніг вікно | зверху", "звідки вітер у завірюху", "!сніг вікно"),
+  CM("!нейтан диван | крісло | стрибай", "пес стрибає на місце", "!нейтан диван"),
+  CM("!відлік on | off", "плашка до Нового року", "!відлік on"),
+  CM("!фон ніч | темний | скло | #колір", "тло проєктора", "!фон ніч"),
+  CM("!чат ліво | центр | право", "де чат в ефірі", "!чат центр"),
+  CM("!чат- !чат+", "розмір чату", "!чат+"),
+  CM("!команди", "список команд на екрані; !команди усі | модери | вимк міняє, хто керує", "!команди"),
+  CM("!редагувати", "пересунути плашки", "!редагувати"),
+  CM("!скинути", "усе як було", "!скинути"),
+  { t: "info", l: "Клавіші: 1–4 камера, H сховати, кома відкриває це вікно." }
 ]]);
+const ALIAS = { mod: "site", dog: "snow" };
+let SPQ = "", H3 = null, SPI = null;
+const spFlat = (list) => list.reduce((a, it) => a.concat(it.t === "fold" ? spFlat(it.items) : [it]), []);
+const spNorm = (s) => String(s || "").toLowerCase().replace(/[ʼ’`´]/g, "'").replace(/\s+/g, " ").trim();
+const spText = (it) => {
+  let o = [];
+  try {
+    o = typeof it.o === "function" ? it.o() : it.o || [];
+  } catch {
+  }
+  return spNorm([it.l, it.c, it.d, it.v].concat((it.b || []).map((x) => x[0]), o.map((x) => x[0])).join(" "));
+};
+const spFind = (q) => {
+  const k = spNorm(q), rows = (list) => list.reduce((a, it) => it.t === "h" || it.ok && !it.ok() ? a : it.t === "fold" ? a.concat(rows(it.items)) : spText(it).includes(k) ? a.concat([it]) : a, []);
+  return TABS.map((t) => [t[1], rows(t[3]())]).filter((x) => x[1].length);
+};
 function curMode() {
   return html.classList.contains("obs") || qs.get("obs") === "1" ? "obs" : qs.get("efir") === "1" ? "efir" : "room";
 }
@@ -309,20 +473,32 @@ function run(b, f) {
 function build() {
   BODY.innerHTML = "";
   refresh = [];
+  let head = null;
   const addRows = (list) => {
     for (const it of list) {
       if (it.ok && !it.ok()) continue;
       if (it.t === "efir" && !efirOn()) continue;
+      if (it.t === "h") {
+        head = it.l;
+        continue;
+      }
+      if (head) {
+        BODY.appendChild(el("div", "spgh", head));
+        head = null;
+      }
       if (it.t === "fold") {
+        const key = cur + ":" + it.l;
         const h = el("div", "spr fold");
-        const fb = el("button", "spb", (FOLD[it.l] ? "▾ " : "▸ ") + it.l);
+        const fb = el("button", "spb", (FOLD[key] ? "▾ " : "▸ ") + it.l);
+        fb.dataset.k = "fold:" + it.l;
+        fb.setAttribute("aria-expanded", String(!!FOLD[key]));
         fb.onclick = () => {
-          FOLD[it.l] = !FOLD[it.l];
+          FOLD[key] = !FOLD[key];
           build();
         };
         h.appendChild(fb);
         BODY.appendChild(h);
-        if (FOLD[it.l]) addRows(it.items);
+        if (FOLD[key]) addRows(it.items);
         continue;
       }
       const row = el("div", "spr"), lab = el("div", "spl", "");
@@ -347,18 +523,25 @@ function build() {
       } else if (it.t === "tog" || it.t === "flag") {
         const b = el("button", "sps", "<i></i>");
         b.dataset.k = it.l;
+        b.setAttribute("aria-label", it.l);
         const get = it.t === "tog" ? it.get : it.truth || (() => LV[it.n] != null ? LV[it.n] : flagGet(it.n, it.on, it.off));
         const set = it.t === "tog" ? it.set : it.live ? () => {
           const nv = !get();
           LV[it.n] = nv;
+          window.__zber && window.__zber.flag(it.n, nv ? it.on : it.off, it);
+          if (nv && !window.__neytan && qs.get(it.n) === "0") return reloadWith(it.n, null);
           try {
             window.__live[it.live](nv);
           } catch (e) {
             LOGP.log.push("ERR live " + e.message);
             return false;
           }
-        } : () => reloadWith(it.n, flagGet(it.n, it.on, it.off) ? it.off != null ? it.off : null : it.on);
-        if (it.t === "flag" && !it.live) nm.insertAdjacentHTML("afterend", " <em>↻</em>");
+        } : () => {
+          const nv = flagGet(it.n, it.on, it.off) ? it.off != null ? it.off : null : it.on;
+          window.__zber && window.__zber.flag(it.n, nv, it);
+          reloadWith(it.n, nv);
+        };
+        if (it.t === "flag" && !it.live) lab.appendChild(el("small", "", "сторінка перезавантажиться"));
         b.onclick = () => {
           run(b, set);
           setTimeout(upd, 150);
@@ -370,6 +553,7 @@ function build() {
           } catch {
           }
           b.classList.toggle("on", v);
+          b.setAttribute("aria-pressed", String(v));
         };
         upd();
         refresh.push(upd);
@@ -380,7 +564,11 @@ function build() {
           const b = el("button", "", n);
           b.dataset.k = it.l + ":" + n;
           b.onclick = () => {
-            run(b, () => it.set(v));
+            run(b, () => {
+              const r = it.set(v);
+              if (r !== false && window.__zber) window.__zber.val(it, v, row);
+              return r;
+            });
             setTimeout(upd, 150);
           };
           g.appendChild(b);
@@ -415,11 +603,47 @@ function build() {
         r.oninput = () => {
           try {
             it.set(r.value);
+            window.__zber && window.__zber.val(it, r.value, row);
           } catch (e) {
             LOGP.log.push("ERR " + e.message);
           }
         };
         ctl.appendChild(r);
+      } else if (it.t === "tiles") {
+        row.className = "spr sptr";
+        const g = el("div", "sptg");
+        const bs = it.o().map(([n, v, src]) => {
+          const b = el("button", "sptl");
+          b.type = "button";
+          b.dataset.k = it.l + ":" + n;
+          const im = el("img");
+          im.alt = "";
+          im.loading = "lazy";
+          im.width = 240;
+          im.height = 160;
+          im.onerror = () => im.remove();
+          im.src = src;
+          b.appendChild(im);
+          b.appendChild(el("span", "", n));
+          b.onclick = () => {
+            run(b, () => it.set(v));
+            setTimeout(upd, 150);
+          };
+          g.appendChild(b);
+          return [b, v];
+        });
+        const upd = () => {
+          let c;
+          try {
+            c = it.get();
+          } catch {
+          }
+          bs.forEach(([b, v]) => b.setAttribute("aria-pressed", String(c === v)));
+        };
+        upd();
+        refresh.push(upd);
+        ctl.appendChild(g);
+        if (window.__krai && window.__krai.credits) ctl.appendChild(el("small", "spcr", window.__krai.credits));
       } else if (it.t === "color") {
         const r = el("input");
         r.type = "color";
@@ -479,6 +703,16 @@ function build() {
         refresh.push(() => {
           if (document.activeElement !== r) r.value = it.get();
         });
+      } else if (it.t === "cmd") {
+        row.className = "spr spcmd";
+        nm.textContent = it.l;
+        const d = el("small");
+        d.textContent = it.d;
+        lab.appendChild(d);
+        const b = el("button", "spb", "спробувати");
+        b.dataset.k = it.l;
+        b.onclick = () => run(b, () => /^!(монітор|проєктор)/.test(it.say) ? msay(it.say) : say(it.say));
+        ctl.appendChild(b);
       } else if (it.t === "info") {
         row.className = "spr info";
         row.innerHTML = it.l;
@@ -487,13 +721,27 @@ function build() {
       BODY.appendChild(row);
     }
   };
-  addRows(TABS.find((t) => t[0] === cur)[3]());
+  const tab = TABS.find((t) => t[0] === cur) || TABS[0];
+  if (H3) H3.textContent = spNorm(SPQ) ? "Пошук" : tab[1];
+  if (!spNorm(SPQ)) return addRows(tab[3]());
+  const found = spFind(SPQ);
+  for (const [name, rows] of found) {
+    head = name;
+    addRows(rows);
+  }
+  if (!found.length) BODY.appendChild(el("div", "spr info", "Нічого не знайшлось"));
 }
 function open(tab) {
-  if (tab) cur = tab;
+  if (tab) cur = ALIAS[tab] || tab;
+  SPQ = "";
+  if (SPI) SPI.value = "";
   if (!W) return;
   W.classList.add("on");
-  document.querySelectorAll("#spW .spt button").forEach((b) => b.classList.toggle("on", b.dataset.t === cur));
+  mount();
+  document.querySelectorAll("#spW .spt button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.t === cur);
+    b.setAttribute("aria-pressed", String(b.dataset.t === cur));
+  });
   build();
 }
 function close() {
@@ -506,6 +754,15 @@ function mount() {
     root.appendChild(gear);
   }
   if (html.classList.contains("efir")) gear.style.display = "";
+  fit(root);
+}
+function fit(root) {
+  if (!W || !W.style) return;
+  const r = root !== document.body && root.getBoundingClientRect ? root.getBoundingClientRect() : null, s = r ? r.width / 1920 : 1, on = !!r && r.width >= 640 && s < 0.92;
+  W.style.zoom = on ? String(1 / s) : "";
+  W.style.width = on ? Math.min(660, r.width - 32) + "px" : "";
+  const bar = on ? document.getElementById("bar") : null, br = bar && bar.getBoundingClientRect ? bar.getBoundingClientRect() : null, niz = !on ? 0 : br && br.height ? Math.min(br.top - 8, r.bottom - 16) : r.bottom - 16;
+  W.style.height = on ? Math.min(640, niz - r.top - 64) + "px" : "";
 }
 function init() {
   if (!document.querySelector("link[rel~=icon]")) {
@@ -515,18 +772,23 @@ function init() {
     document.head.appendChild(l);
   }
   const css = el("style", "", `
+html:not(.ui-off):not(.lock) body:has(#spW.on) #krToast{top:6px;bottom:auto;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;padding-top:8px;padding-bottom:8px}
+#spW .sph{min-height:0}@media (max-width:640px){#spW{box-sizing:border-box}}@media (pointer:fine){#spW .spc,#spW .spc .spg{gap:7px}}
+@media (pointer:coarse){#spW .spb,#spW .spg button{min-height:44px;min-width:44px}#spW input.spq,#spW input.spi{min-height:44px}#spW input[type=range]{height:44px}#spW.on .spx{width:44px;height:44px;right:4px;top:4px}#spW .sps::after{content:'';position:absolute;inset:-11px -3px}}#spW .sps.on{background:rgba(255,154,46,.16);border-color:#ff9a2e!important}@media (pointer:coarse) and (min-width:641px){#spW .spc,#spW .spc .spg{gap:6px}#spW .spc .spg button{padding-left:11px;padding-right:11px}}@media (max-width:640px){html body #krToast{white-space:normal;width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;text-align:center;overflow-wrap:anywhere;border-radius:22px}}
+@media (max-width:640px){#spW .spc input[type=range]{flex:1 1 150px;width:auto;min-width:0}}
 #spG{position:fixed;right:16px;top:16px;z-index:60;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:rgba(240,228,207,.7);background:rgba(30,20,14,.42);border:1px solid rgba(240,228,207,.1);backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);cursor:pointer;opacity:.0;transition:opacity .2s,color .2s}
 #spG svg{width:20px;height:20px}html:not(.obs):not(.ui-off):not(.efir) #spG,.efir #spG{opacity:.55}#spG:hover{opacity:1!important;color:#fff}.obs #spG,.ui-off #spG{display:none!important}
 #spB{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:rgba(240,228,207,.62);cursor:pointer}#spB svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}#spB:hover{color:#fff}
-#spW{position:fixed;z-index:70;right:16px;top:64px;width:min(560px,calc(100vw - 32px));height:min(640px,calc(100vh - 96px));display:none;flex-direction:row;border-radius:22px;background:linear-gradient(145deg,rgba(40,30,24,.72),rgba(22,16,12,.78));border:1px solid rgba(240,228,207,.14);box-shadow:0 18px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(28px) saturate(1.3);-webkit-backdrop-filter:blur(28px) saturate(1.3);color:#f0e4cf;font:500 13px/1.35 system-ui,-apple-system,sans-serif;overflow:hidden;pointer-events:auto}
+#spW{position:fixed;z-index:70;right:16px;top:64px;width:min(660px,calc(100vw - 32px));height:min(640px,calc(100vh - 96px));display:none;flex-direction:row;border-radius:22px;background:linear-gradient(145deg,rgba(40,30,24,.72),rgba(22,16,12,.78));border:1px solid rgba(240,228,207,.14);box-shadow:0 18px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(28px) saturate(1.3);-webkit-backdrop-filter:blur(28px) saturate(1.3);color:#f0e4cf;font:500 13px/1.35 system-ui,-apple-system,sans-serif;overflow:hidden;pointer-events:auto}
 #spW.on{display:flex}.ui-off #spW{display:none!important}
-#spW .spt{display:flex;flex-direction:column;gap:2px;padding:10px 6px;border-right:1px solid rgba(240,228,207,.08);overflow-y:auto}
-#spW .spt button{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;color:rgba(240,228,207,.55);position:relative}#spW .spt svg{width:22px;height:22px}#spW .spt button.on{background:rgba(240,228,207,.12);color:#fff}#spW .spt button:hover{color:#fff}
-#spW .spt button:hover::after{content:attr(data-n);position:absolute;left:52px;top:50%;transform:translateY(-50%);white-space:nowrap;background:rgba(20,14,10,.92);padding:4px 8px;border-radius:8px;font-size:12px;z-index:3;pointer-events:none}
+#spW .spt{display:flex;flex-direction:column;gap:2px;padding:10px 8px;border-right:1px solid rgba(240,228,207,.08);overflow-y:auto;flex:0 0 150px;box-sizing:border-box}
+#spW .spt button{width:100%;min-height:44px;border-radius:14px;display:flex;align-items:center;gap:10px;padding:0 10px;color:rgba(240,228,207,.55);font-size:13px;line-height:1.2;text-align:left;flex:none}#spW .spt svg{width:20px;height:20px;flex:none}#spW .spt button.on{background:rgba(240,228,207,.12);color:#fff}#spW .spt button:hover{color:#fff}
 #spW .sph{flex:1;display:flex;flex-direction:column;min-width:0}#spW .spx{position:absolute;right:10px;top:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:rgba(240,228,207,.6)}#spW .spx svg{width:18px;height:18px}#spW .spx:hover{color:#fff;background:rgba(240,228,207,.1)}
-#spW h3{margin:0;padding:16px 18px 8px;font:700 15px system-ui;letter-spacing:.02em}#spW .spy{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:4px 14px 16px}
-.spr{display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:10px 4px;border-bottom:1px solid rgba(240,228,207,.06);flex-wrap:wrap}.spr.info{display:block;color:rgba(240,228,207,.7);font-size:12.5px}
-.spl{display:flex;flex-direction:column;flex:0 0 112px;min-width:0;font-weight:600;font-size:13px}.spl small{color:rgba(240,228,207,.38);font-size:10.5px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.spl em{font-style:normal;color:rgba(240,228,207,.35);font-size:11px}
+#spW .sptop{display:flex;align-items:center;gap:10px;padding:10px 52px 6px 18px}#spW input.spq{width:170px;box-sizing:border-box;background:rgba(0,0,0,.28);border:1px solid rgba(240,228,207,.12);border-radius:10px;color:inherit;padding:6px 10px;font:inherit;font-size:13px}
+#spW h3{flex:1;min-width:0;margin:0;padding:6px 0;font:700 15px system-ui;letter-spacing:.02em}#spW .spy{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:4px 14px 16px}
+.spr{display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:8px 4px;flex-wrap:wrap}.spgh{padding:0 4px 2px;margin-top:14px;font-size:11.5px;font-weight:700;letter-spacing:.04em;color:rgba(240,228,207,.66)}.spgh:not(:first-child){border-top:1px solid rgba(240,228,207,.1);padding-top:12px}.spgh:first-child{margin-top:4px}
+.spr.spcmd{flex-wrap:nowrap}.spr.spcmd .spl{flex:1 1 auto;min-width:0}.spr.spcmd .spl span{font:600 12.5px ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}.spr.spcmd .spc{flex:0 0 auto}#spW .spcmd .spb{padding:5px 10px;font-size:11.5px}.spr.info{display:block;color:rgba(240,228,207,.7);font-size:12.5px}
+.spl{display:flex;flex-direction:column;flex:0 0 112px;min-width:0;font-weight:600;font-size:13px}.spl small{color:rgba(240,228,207,.38);font-size:10.5px;margin-top:1px;max-width:100%}.spl em{font-style:normal;color:rgba(240,228,207,.35);font-size:11px}
 .spc{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start;align-items:center;flex:1 1 220px;min-width:0}
 #spW button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
 #spW .spb,#spW .spg button{padding:7px 13px;border-radius:999px;background:rgba(240,228,207,.07);border:1px solid rgba(240,228,207,.2);font-size:13px;line-height:1.1;white-space:nowrap}#spW .spb:hover,#spW .spg button:hover{background:rgba(240,228,207,.16)}#spW .spb:disabled{opacity:.35;cursor:default}
@@ -534,9 +796,15 @@ function init() {
 .sps{width:40px;height:24px;border-radius:999px;background:rgba(0,0,0,.35);position:relative;border:1px solid rgba(240,228,207,.12)!important;transition:background .2s}.sps i{position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;background:#cbbfa8;transition:transform .2s,background .2s}.sps.on{background:rgba(220,160,60,.6)}.sps.on i{transform:translateX(16px);background:#fff}
 .spb.ok,.sps.ok,.spg .ok{outline:1px solid #7ad07a}.spb.bad,.sps.bad,.spg .bad{outline:1px solid #e06060}
 #spW input[type=range]{width:150px;accent-color:#dca03c}#spW input.spi{background:rgba(0,0,0,.28);border:1px solid rgba(240,228,207,.12);border-radius:10px;color:inherit;padding:6px 9px;font:inherit;font-size:12px;width:190px}
-@media (max-width:640px){#spW{left:0;right:0;top:auto;bottom:0;width:100%;height:92vh;border-radius:22px 22px 0 0;flex-direction:column}#spW .spt{flex-direction:row;border-right:0;border-bottom:1px solid rgba(240,228,207,.08);overflow-x:auto;overflow-y:hidden;padding:8px 44px 6px 8px;flex:none}#spW .spt button{flex:none}.spc{max-width:100%;justify-content:flex-start}.spl{min-width:100%}#spW .spt button:hover::after{display:none}#spG{top:10px;right:10px}}
+@media (max-width:640px){#spW{left:0;right:0;top:auto;bottom:0;width:100%;height:92vh;border-radius:22px 22px 0 0;flex-direction:column}#spW .spt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;border-right:0;border-bottom:1px solid rgba(240,228,207,.08);overflow:visible;padding:8px 48px 6px 8px;flex:none}#spW .spt button{flex-direction:column;justify-content:center;gap:3px;min-height:50px;padding:4px 2px;font-size:11px;line-height:1.1;text-align:center}#spW .sptop{flex-direction:column;align-items:stretch;padding:8px 14px 4px}#spW input.spq{width:100%;font-size:16px}#spW h3{padding:0}.spc{max-width:100%;justify-content:flex-start}.spl{min-width:100%}#spG{top:10px;right:10px}}
+.spr.sptr .spl{flex:1 1 100%}.spr.sptr .spc{flex:1 1 100%;flex-wrap:wrap}.spcr{display:block;width:100%;min-width:0;overflow-wrap:anywhere;font-size:10.5px;line-height:1.4;opacity:.65}.spcr a{color:inherit;text-decoration:underline}.sptg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%}
+#spW .sptl{display:flex;flex-direction:column;gap:4px;min-width:0;padding:4px;border-radius:var(--ui-r-s,16px);background:rgba(240,228,207,.07);border:2px solid rgba(240,228,207,.12);font-size:12px;line-height:1.2;text-align:center}
+#spW .sptl:hover{background:rgba(240,228,207,.16)}#spW .sptl:focus-visible{outline:2px solid var(--ui-acc,#ffbf6b);outline-offset:2px}
+#spW .sptl[aria-pressed=true]{border-color:var(--ui-acc-d,#ff9a2e);background:rgba(255,154,46,.16);color:#fff;font-weight:700}
+.sptl img{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;border-radius:10px}
+@media (max-width:640px){.sptg{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* команди з екрана прибрано: вони у вікні налаштувань (в OBS лишаються) */
-html:not(.obs) #hud .pos:has(.tog){display:none!important}#kmode{display:none!important}
+html:not(.obs) #hud .tog,html:not(.obs) #hud .rail,html:not(.obs) #hud .rail~.nt,html:not(.obs) #hud .nt:not(:last-child){display:none!important}#kmode{display:none!important}
 @media (max-width:640px){#nyhint{font-size:11px!important;padding:3px 9px!important;transform:scale(.8);transform-origin:left top}#bar{bottom:calc(10px + env(safe-area-inset-bottom))!important;max-width:94vw}}
 #kcam{width:34px;height:34px;padding:0!important;display:grid!important;place-items:center;border-radius:50%!important}#kcam b{font-size:0!important;display:grid;place-items:center}#kcam svg{width:18px;height:18px}
 /* око замість «Показати інтерфейс» */
@@ -560,10 +828,11 @@ html:not(.obs) #hud .pos:has(.tog){display:none!important}#kmode{display:none!im
   W.setAttribute("aria-label", "Налаштування");
   const tabs = el("div", "spt");
   for (const [id, n, svg] of TABS) {
-    const b = el("button", "", svg);
+    const b = el("button", "", svg + "<span>" + n + "</span>");
+    b.type = "button";
     b.dataset.t = id;
-    b.dataset.n = n;
     b.title = n;
+    b.setAttribute("aria-pressed", "false");
     b.setAttribute("aria-label", n);
     b.onclick = () => {
       cur = id;
@@ -572,12 +841,33 @@ html:not(.obs) #hud .pos:has(.tog){display:none!important}#kmode{display:none!im
     tabs.appendChild(b);
   }
   const hd = el("div", "sph");
-  const h3 = el("h3", "", "Налаштування");
+  const top = el("div", "sptop");
+  H3 = el("h3", "", "Камера");
+  SPI = el("input", "spq");
+  SPI.type = "search";
+  SPI.placeholder = "Пошук";
+  SPI.setAttribute("aria-label", "Пошук у налаштуваннях");
+  SPI.oninput = () => {
+    SPQ = SPI.value;
+    build();
+    BODY.scrollTop = 0;
+  };
+  SPI.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    if (SPI.value) {
+      SPI.value = SPQ = "";
+      build();
+    } else close();
+  };
+  SPI.onkeyup = SPI.onkeypress = (e) => e.stopPropagation();
+  top.append(H3, SPI);
   BODY = el("div", "spy");
   const x = el("button", "spx", I.x);
   x.title = "Закрити";
   x.onclick = close;
-  hd.append(h3, BODY);
+  hd.append(top, BODY);
   W.append(tabs, hd, x);
   document.body.append(W);
   if (!document.getElementById("bar")) document.body.append(gear);
@@ -723,7 +1013,8 @@ html:not(.obs) #hud .pos:has(.tog){display:none!important}#kmode{display:none!im
       if (g) g.visible = !!on;
     };
   }
-  window.__tp.flags = TABS.flatMap((t) => t[3]()).filter((i) => i.t === "flag").map((i) => ({ l: i.l, n: i.n, on: i.on, off: i.off }));
+  window.__tp.flags = spFlat(TABS.flatMap((t) => t[3]())).filter((i) => i.t === "flag").map((i) => ({ l: i.l, n: i.n, on: i.on, off: i.off }));
+  window.__zber && window.__zber.restore(() => TABS.flatMap((t) => t[3]()));
   window.__tp.open = open;
   window.__tp.close = close;
   window.__tp.tabs = TABS.map((t) => t[0]);

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { snd } from "./sound.js";
+import { snd } from "./sound.js?v=2312_son1";
 import { GPU, gate as START, initStart, warnSlow } from "./start.js?v=0d";
 import { initHud } from "./hud.js?v=2112c";
 initStart();
@@ -92,7 +92,24 @@ const ANCHOR = (() => {
 const SAFE = parseRect(qs.get("safe"));
 let FOCUS = FOCUSP.includes(qs.get("focus")) ? qs.get("focus") : qs.get("dir") === "1" ? "free" : "chat";
 let autoMode = OBS, lastInput = performance.now();
-const FPSCAP = GPU.sw && GPU.mode !== "high" ? 30 : OBS ? +qs.get("fps") === 60 ? 60 : 30 : qs.get("fps") === "0" ? 0 : 60;
+function fpsCap() {
+  const q = qs.get("fps");
+  if (q === "0" || q === "30" || q === "60") return +q;
+  if (GPU.sw && GPU.mode !== "high") return 30;
+  let s = null;
+  try {
+    s = localStorage.getItem("sp_fps");
+  } catch (e) {
+  }
+  if (s === "30" || s === "60") return +s;
+  if (window.obsstudio || qs.get("obs") === "1") return 30;
+  if (navigator.webdriver || document.hasFocus()) {
+    fpsCap.blur = 0;
+    return 60;
+  }
+  if (!fpsCap.blur) fpsCap.blur = performance.now();
+  return performance.now() - fpsCap.blur > 1e4 ? 30 : 60;
+}
 const PAUSE = { on: false, t: performance.now() };
 if (!OBS && !navigator.webdriver && qs.get("pause") === "1") {
   const wake = () => {
@@ -921,7 +938,7 @@ function layout() {
     bw = w;
     bh = h;
   }
-  renderer.setPixelRatio(OBS ? RES * Math.min(devicePixelRatio || 1, MAXDPR) : Math.min(devicePixelRatio || 1, MAXDPR, AQD.cap) * AQD.f);
+  renderer.setPixelRatio(OBS ? RES * Math.min(devicePixelRatio || 1, MAXDPR) * AQD.f : Math.min(devicePixelRatio || 1, MAXDPR, AQD.cap) * AQD.f);
   renderer.setSize(bw, bh, false);
   camera.aspect = bw / bh;
   baseVfov = vfovFor(bw / bh);
@@ -1009,7 +1026,7 @@ $("#bQ").addEventListener("click", () => {
   u.searchParams.delete("q");
   location.href = u.href;
 });
-if (!HIQ) import("./perfgov.js?v=5").then((m) => setTimeout(() => m.initPerfgov({ qs, OBS, AUTOQ, aq: window.__aq, curQ: QUAL, room: ROOM }), 0)).catch((e) => console.warn("perfgov", e));
+if (!HIQ) import("./perfgov.js?v=2312_son1").then((m) => setTimeout(() => m.initPerfgov({ qs, OBS, AUTOQ, aq: window.__aq, curQ: QUAL, room: ROOM, cap: fpsCap, inObs: !!window.obsstudio }), 0)).catch((e) => console.warn("perfgov", e));
 window.__aq = { dpr(f) {
   AQD.f = f;
   layout();
@@ -2483,6 +2500,20 @@ function compose() {
     go.fillRect(0, 0, CW, CHH);
   }
   go.restore();
+  {
+    const pv = window.__projVid && window.__projVid();
+    if (pv && pv.videoWidth) {
+      const s = Math.max(CW / pv.videoWidth, CHH / pv.videoHeight), w = pv.videoWidth * s, h = pv.videoHeight * s;
+      go.save();
+      go.globalCompositeOperation = "source-over";
+      go.globalAlpha = 1;
+      try {
+        go.drawImage(pv, (CW - w) / 2, (CHH - h) / 2, w, h);
+      } catch (e) {
+      }
+      go.restore();
+    }
+  }
   outroDraw(performance.now());
   if (GIFT) GIFT.draw(go, CW, CHH, performance.now());
   {
@@ -2917,6 +2948,7 @@ function dron1Step(dt) {
 }
 function dron1Stop(done) {
   if (!D1P) return;
+  if (!done && D1P.sticky && D1P.sticky()) return;
   const p = D1P;
   D1P = null;
   try {
@@ -2941,8 +2973,9 @@ function dron1Stop(done) {
     }
   }
 }
-const dron1Api = { run(p) {
+const dron1Api = { cur: () => D1P, run(p) {
   if (OBS && !(p && p.polit) || dirMode) return;
+  if (window.__kamStop && window.__kamStop.holding() && !(p && p.human)) return;
   if (OB.hold) {
     OB.hold = false;
     OB.fixed = null;
@@ -2962,6 +2995,7 @@ function toManual() {
   vel.x = vel.y = vel.z = 0;
 }
 function startAuto() {
+  if (window.__kamStop && window.__kamStop.holding()) return;
   if (OBS || !OB.ready || dirMode || autoMode) return;
   flying = false;
   html.classList.remove("flying");
@@ -3286,7 +3320,7 @@ function showTag(label, nick, color) {
 function obsTake(hold) {
   const P = window.__polit, M = window.__camMode;
   if (!OBS || !P) return;
-  const auto = !!P.state().auto;
+  const auto = !!P.state().auto || !!(window.__monitor && window.__monitor.wasAuto());
   if (!D1P && !auto) return;
   OB.tourBack = auto;
   OB.modeBack = !auto && M && M.soft && M.soft() ? M.get() : 0;
@@ -3417,6 +3451,7 @@ function obsChat(login, text, tags, force) {
   if (moodChat(login, cmd, isMod)) return;
   const verb = cmd === "вікно" && w[1] ? null : VERB[cmd];
   if (!verb || !isMod && !OB.viewers) return;
+  if (window.__kamStop && window.__kamStop.holding()) return;
   if (GIFT && GIFT.api.release) GIFT.api.release(15e3);
   obsTake(true);
   if (!isMod) {
@@ -4035,8 +4070,9 @@ function tick(now, noloop) {
   if (noloop !== 1 && !tick.manual) requestAnimationFrame(tick);
   if (PAUSE.on && noloop !== 1) return;
   if (document.hidden && !OBS && qs.get("efir") !== "1" && noloop !== 1) return;
-  if (FPSCAP && noloop !== 1) {
-    if (now - (tick.lr || 0) < (OBS ? 1e3 / FPSCAP - 4 : 15.5)) return;
+  const fcap = noloop !== 1 ? fpsCap() : 0;
+  if (fcap) {
+    if (now - (tick.lr || 0) < (fcap >= 60 ? 15.5 : 1e3 / fcap - 4)) return;
     tick.lr = now;
   }
   if (now - tPrev > 500) tPrev = now - 16;
@@ -4113,7 +4149,7 @@ function tick(now, noloop) {
   }
   if (GIFT) {
     if (OUT.on && GIFT.api.release) GIFT.api.release(1500);
-    const gp = GIFT.tick(dt, now);
+    const gp0 = GIFT.tick(dt, now), gp = window.__kamStop && window.__kamStop.holding() ? null : gp0;
     if (gp) {
       Object.assign(cam, { x: gp.x, y: gp.y, z: gp.z, yaw: gp.yaw, pitch: gp.pitch });
       Object.assign(cur, cam);
@@ -4135,6 +4171,8 @@ function tick(now, noloop) {
   fxStep(dt);
   cineTick(dt, now);
   camVelStep(dtF);
+  if (window.__monFrame) window.__monFrame(dtF);
+  if (window.__kamStop) window.__kamStop.frame(dtF);
   applyCam(cur);
   if (cine.fog) cine.fog.sdf.position.copy(camera.position);
   if (frames % 4 === 0) {
@@ -4324,13 +4362,14 @@ function tick(now, noloop) {
     {
       const ctx = { scene, THREE, camera, renderer, qs, OBS, meta };
       window.__ctx = ctx;
+      import("./kam_stop.js?v=2212_k32e5").then((m) => m.initKamStop(ctx, { api: dron1Api })).catch((e) => console.warn("kam_stop", e));
       (qs.get("snow") === "v21" ? import("./ny.js") : import("./ny_v26.js?v=66")).then((m) => m.initNy(ctx)).catch((e) => console.warn("ny", e));
       import("./kut.js?v=8").then((m) => m.initKut(ctx)).catch((e) => console.warn("kut", e));
-      if (qs.get("vikno20") !== "0") import("./vikno20.js?v=75").then((m) => m.initVikno20(ctx)).catch((e) => console.warn("vikno20", e));
+      if (qs.get("vikno20") !== "0") import("./vikno20.js?v=2312_krai2").then((m) => m.initVikno20(ctx)).catch((e) => console.warn("vikno20", e));
       if (qs.get("stina") === "1") import("./stina1.js?v=1").then((m) => m.initStina(ctx)).catch((e) => console.warn("stina", e));
-      import("./polit.js?v=kam9d").then((m) => m.initPolit(ctx)).catch((e) => console.warn("polit", e));
+      import("./polit.js?v=2212_k32e5").then((m) => m.initPolit(ctx)).catch((e) => console.warn("polit", e));
       import("./lampa.js?v=3").then((m) => m.initLampa({ THREE, scene, qs, room: ROOM })).catch((e) => console.warn("lampa", e));
-      if (qs.get("ekrany") !== "0") import("./ekrany.js?v=6b").then((m) => m.initEkrany({ THREE, scene, camera, renderer, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("ekrany", e));
+      if (qs.get("ekrany") !== "0") import("./ekrany.js?v=2312_son1").then((m) => m.initEkrany({ THREE, scene, camera, renderer, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("ekrany", e));
       if (qs.get("koridor") !== "0") import("./koridor.js?v=d7").then((m) => m.initKoridor({ THREE, scene, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("koridor", e));
       import("./linza.js?v=1").then((m) => {
         const lt = m.initLinza({ scene, THREE, camera, meta: ctx.meta });
@@ -4343,15 +4382,17 @@ function tick(now, noloop) {
         }
       }).catch((e) => console.warn("linza", e));
       import("./kolizia.js?v=k32d").then((m) => m.initKolizia()).catch((e) => console.warn("kolizia", e));
-      import("./chat_ny.js?v=r6").then((m) => m.initChatNy(ctx)).catch((e) => console.warn("chat_ny", e));
-      import("./testpanel.js?v=fw2h").then((m) => m.initTestpanel()).catch((e) => console.warn("testpanel", e));
-      import("./keruvannia.js?v=6").then((m) => m.initKeruvannia(ctx)).catch((e) => console.warn("keruvannia", e));
-      if (qs.get("efir") === "1") import("./efir.js?v=ef21e").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
-      import("./vikno.js?v=fw2").then((m) => m.initVikno(ctx)).catch((e) => console.warn("vikno", e));
+      import("./chat_ny.js?v=2212_k32e5").then((m) => m.initChatNy(ctx)).catch((e) => console.warn("chat_ny", e));
+      import("./testpanel.js?v=2312_obs1").then((m) => m.initTestpanel()).catch((e) => console.warn("testpanel", e));
+      if (qs.get("monc") !== "0") import("./monitor_cmd.js?v=2212_k32e5").then((m) => m.initMonitor(ctx, { api: dron1Api, ef2aim: EF2AIM })).catch((e) => console.warn("monitor_cmd", e));
+      import("./keruvannia.js?v=2312_obs1").then((m) => m.initKeruvannia(ctx)).catch((e) => console.warn("keruvannia", e));
+      if (qs.get("efir") === "1") import("./efir.js?v=2212_k32e5").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
+      import("./vikno.js?v=2212_k32e3").then((m) => m.initVikno(ctx)).catch((e) => console.warn("vikno", e));
       import("./fishky.js?v=sv4").then((m) => m.initFishky(ctx)).catch((e) => console.warn("fishky", e));
       import("./svitlo_glow.js?v=4").then((m) => m.initSvitloGlow(ctx)).catch((e) => console.warn("svitlo_glow", e));
     }
-    if (qs.get("vidsvit") !== "0") import("./vikno_vidsvit.js?v=1").then((m) => m.initVidsvit({ THREE, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("vidsvit", e));
+    if (qs.get("vidsvit") !== "0") import("./vikno_vidsvit.js?v=2312_krai2").then((m) => m.initVidsvit({ THREE, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("vidsvit", e));
+    if (qs.get("krai") !== "0") import("./krai.js?v=2312_krai2").then((m) => m.initKrai({ THREE, scene, renderer, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs, lite: QUAL === "low" || matchMedia("(pointer:coarse)").matches })).catch((e) => console.warn("krai", e));
     if (qs.get("chystka") !== "0") import("./chystka.js?v=2").then((m) => m.initChystka({ THREE, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("chystka", e));
     if (qs.get("dron") !== "0") import("./dron.js?v=0912b").then(async (m) => {
       await m.initDron({ scene, THREE, camera, qs, OBS, meta, home: { x: cur.x, y: cur.y, z: cur.z, yaw: cur.yaw, pitch: cur.pitch }, api: dron1Api });

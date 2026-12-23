@@ -18,7 +18,23 @@ const EV = {
   fw: { file: "fw", g: -14, gap: 8e3, max: 3, pv: 0, dur: 14 }
 };
 const ROOM = { file: "room", g: -14, fade: 4 };
-let ctx = null, master = null, avail = null, started = false;
+let ctx = null, master = null, avail = null, started = false, resumeIt = false;
+const sleeping = () => !!(window.__son && window.__son.asleep);
+const hush = () => {
+  if (ctx && ctx.state !== "suspended" && ctx.state !== "closed") {
+    resumeIt = true;
+    ctx.suspend().catch(() => {
+    });
+  }
+};
+window.addEventListener("son", (e) => {
+  if (e.detail.asleep) hush();
+  else if (resumeIt && ctx) {
+    resumeIt = false;
+    ctx.resume().catch(() => {
+    });
+  }
+});
 const bufs = /* @__PURE__ */ new Map(), loading = /* @__PURE__ */ new Map(), last = /* @__PURE__ */ new Map(), hist = /* @__PURE__ */ new Map();
 let roomSrc = null, roomGain = null;
 function init() {
@@ -30,6 +46,7 @@ function init() {
     master = ctx.createGain();
     master.gain.value = db(-18) * vol;
     master.connect(ctx.destination);
+    if (sleeping()) hush();
   } catch (e) {
     ctx = null;
   }
@@ -77,13 +94,13 @@ function allowed(name, e, now) {
   return true;
 }
 async function play(name, opt) {
-  if (OFF) return;
+  if (OFF || sleeping()) return;
   const e = EV[name];
   if (!e) return;
   const now = performance.now();
   if (!allowed(name, e, now)) return;
   const b = await load(e.file);
-  if (!b || !ctx) return;
+  if (!b || !ctx || sleeping()) return;
   if (ctx.state === "suspended") {
     try {
       await ctx.resume();
@@ -109,14 +126,16 @@ async function room(on) {
     if (roomSrc) return;
     const b = await load(ROOM.file);
     if (!b || !ctx || roomSrc) return;
-    if (ctx.state === "suspended") {
-      try {
-        await ctx.resume();
-      } catch (er) {
-        return;
+    if (!sleeping()) {
+      if (ctx.state === "suspended") {
+        try {
+          await ctx.resume();
+        } catch (er) {
+          return;
+        }
       }
+      if (ctx.state !== "running") return;
     }
-    if (ctx.state !== "running") return;
     roomSrc = ctx.createBufferSource();
     roomGain = ctx.createGain();
     roomSrc.buffer = b;

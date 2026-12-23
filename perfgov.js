@@ -1,6 +1,6 @@
-function initPerfgov({ qs, OBS, AUTOQ, aq, curQ, room }) {
-  if (qs.get("perfgov") === "0" || OBS || AUTOQ || qs.get("efir") === "1" || navigator.webdriver || !aq) return;
-  const WIN = 2e3, WARM = 1e4, UP_MS = 1e4, TEL = qs.get("telq") !== "0" && matchMedia("(pointer:coarse)").matches, DOWN_P90 = TEL ? 45 : 22, UP_P90 = TEL ? 36 : 12;
+function initPerfgov({ qs, OBS, AUTOQ, aq, curQ, room, cap, inObs }) {
+  if (qs.get("perfgov") === "0" || !inObs && (OBS || qs.get("efir") === "1") || AUTOQ || navigator.webdriver || !aq) return;
+  const WIN = 2e3, WARM = 1e4, UP_MS = 1e4, TEL = qs.get("telq") !== "0" && matchMedia("(pointer:coarse)").matches, UP_P90 = TEL ? 36 : 12;
   const dpr0 = Math.min(devicePixelRatio || 1, 2);
   const steps = [];
   if (dpr0 > 1) steps.push({ name: "dpr1.0", apply: () => aq.dpr(1 / Math.min(dpr0, 1.5)), undo: () => aq.dpr(1) });
@@ -37,7 +37,7 @@ function initPerfgov({ qs, OBS, AUTOQ, aq, curQ, room }) {
   };
   let heavyMs = 0, calmUntil = 0;
   const persist = (p) => {
-    if (persisted || curQ !== "high") return;
+    if (inObs || persisted || curQ !== "high") return;
     if (p > 40 && document.visibilityState === "visible" && document.hasFocus()) {
       heavyMs += WIN;
       if (heavyMs >= 6e4) {
@@ -62,6 +62,12 @@ function initPerfgov({ qs, OBS, AUTOQ, aq, curQ, room }) {
       };
     }
   };
+  let lastCap = 0, up30 = 6e4, undone = false;
+  addEventListener("son", (e) => {
+    wStart = 0;
+    buf.length = 0;
+    if (!e.detail.asleep) calmUntil = Math.max(calmUntil, performance.now() + 3e3);
+  });
   window.__pgf = (now) => {
     if (!t0) {
       t0 = now;
@@ -71,6 +77,14 @@ function initPerfgov({ qs, OBS, AUTOQ, aq, curQ, room }) {
     const d = now - last;
     last = now;
     wrapNy();
+    const c = cap && cap() || 60;
+    if (c !== lastCap) {
+      lastCap = c;
+      wStart = 0;
+      buf.length = 0;
+      bad = 0;
+      goodMs = 0;
+    }
     if (now - t0 < WARM || now < calmUntil || d > 250 || document.hidden) {
       wStart = 0;
       buf.length = 0;
@@ -82,21 +96,27 @@ function initPerfgov({ qs, OBS, AUTOQ, aq, curQ, room }) {
     const p = lastP = p90(buf);
     buf.length = 0;
     wStart = 0;
-    if (p > DOWN_P90) {
+    const slow = c < 60;
+    if (p > (TEL ? 45 : 1.32 * (1e3 / c))) {
       goodMs = 0;
       if (++bad >= 2) {
         bad = 0;
         if (idx < steps.length) {
+          if (slow && undone) {
+            undone = false;
+            up30 = Math.min(up30 * 2, 6e5);
+          }
           steps[idx++].apply();
         } else persist(p);
       }
     } else {
       bad = 0;
-      if (p < UP_P90) {
+      if (p < (slow ? 1.12 * (1e3 / c) : UP_P90)) {
         goodMs += WIN;
-        if (goodMs >= UP_MS && idx > 0) {
+        if (goodMs >= (slow ? up30 : UP_MS) && idx > 0) {
           goodMs = 0;
           steps[--idx].undo();
+          undone = true;
         }
       } else goodMs = 0;
     }

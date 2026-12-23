@@ -619,6 +619,7 @@ const softOn = () => {
 let playTk = 0;
 async function play(name, opt = {}) {
   if (softOn() && !opt.force) return false;
+  if (window.__kamStop && window.__kamStop.holding() && !opt.force) return false;
   let def;
   if (name && typeof name === "object") {
     def = name;
@@ -638,7 +639,7 @@ async function play(name, opt = {}) {
   const route = buildRoute(g, def, A.pose());
   loopName = opt.loop ? name : null;
   const sh = mkShape(g.wpm, A.pose(), window.__camVel), st = {};
-  const preset = { polit: true, roll: 0, step(dt) {
+  const preset = { polit: true, human: !!opt.force, roll: 0, step(dt) {
     if (fadeT >= 0) {
       fadeT += dt;
       const k = 1 - fadeT / 0.9;
@@ -684,7 +685,7 @@ function onDone() {
 }
 function initPolit(ctx) {
   if (window.__polit) return;
-  import("./kamera.js?v=kam8").then((m) => m.initKamera(ctx)).catch((e) => console.warn("kamera", e));
+  import("./kamera.js?v=2212_k32e5").then((m) => m.initKamera(ctx)).catch((e) => console.warn("kamera", e));
   const OBS = !!ctx.OBS;
   const touch = () => {
     lastTouch = nowMs();

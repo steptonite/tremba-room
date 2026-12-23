@@ -596,8 +596,8 @@ async function initEkrany(ctx) {
     const NONE = [];
     const geom = (r) => {
       const P = J.screens.find((q) => q.idx === r.idx).plate, frame = Math.ceil(0.012 * r.W / P.w_m), pad = frame + Math.round(r.W * 0.05);
-      const fs = Math.round(r.W * 0.072);
-      return { pad, x0: pad, x1: r.W - pad, fs, lh: Math.round(fs * 1.38), eh: Math.round(fs * 1.3), head: pad + Math.round(r.W * 0.13) };
+      const sm = Math.min(r.W, r.H), fs = Math.round(sm * 0.072);
+      return { pad, x0: pad, x1: r.W - pad, fs, lh: Math.round(fs * 1.38), eh: Math.round(fs * 1.3), head: pad + Math.round(sm * 0.13) };
     };
     function chatDraw(r, now) {
       const s = src(), c = info(), msgs = s && s.msgs || NONE, last2 = msgs[msgs.length - 1];
@@ -607,7 +607,7 @@ async function initEkrany(ctx) {
       r.k = k;
       r.last = now;
       r.box = r.box || geom(r);
-      const { g, W, H } = r, { pad, fs, lh, eh, head } = r.box, ar = Math.round(W * 0.05);
+      const { g, W, H } = r, { pad, fs, lh, eh, head } = r.box, ar = Math.round(Math.min(W, H) * 0.05);
       g.fillStyle = "#101114";
       g.fillRect(0, 0, W, H);
       g.fillStyle = "#1a1c21";
@@ -675,25 +675,84 @@ async function initEkrany(ctx) {
       console.warn("ekrany dim", e);
     }
   }
+  const YT_EVERY = 6 * 36e5;
+  const ytUrl = (() => {
+    try {
+      const p = qs?.get("ek_yt");
+      if (p === "0") return null;
+      if (p) {
+        const u = new URL(p, location.href);
+        return u.origin === new URL(location.href).origin ? u.href : null;
+      }
+      return location.host === "steptonite.github.io" ? "https://steptonite.github.io/tremba-klipy/yt.json" : null;
+    } catch (e) {
+      return null;
+    }
+  })();
+  let ytFresh = null, ytFile = "", ytAt = 0, ytTimer = 0, ytBusy = false, ytGone = false;
+  const ytPaint = (r, im) => {
+    if (r.vidOwn || r.ov) return;
+    const s = Math.max(r.W / im.width, r.H / im.height);
+    const w = im.width * s, h = im.height * s;
+    r.g.globalCompositeOperation = "source-over";
+    r.g.globalAlpha = 1;
+    r.g.fillStyle = "#fff";
+    r.g.fillRect(0, 0, r.W, r.H);
+    r.g.drawImage(im, (r.W - w) / 2, 0, w, h);
+    dimByLum(r);
+    r.tex.needsUpdate = true;
+    r.ext = true;
+  };
   const loadYT = (r) => {
     r.back = () => loadYT(r);
+    if (ytFresh) return ytPaint(r, ytFresh);
     const im = new Image();
     im.onload = () => {
-      if (r.vidOwn) return;
-      const s = Math.max(r.W / im.width, r.H / im.height);
-      const w = im.width * s, h = im.height * s;
-      r.g.fillStyle = "#fff";
-      r.g.fillRect(0, 0, r.W, r.H);
-      r.g.drawImage(im, (r.W - w) / 2, 0, w, h);
-      dimByLum(r);
-      r.tex.needsUpdate = true;
-      r.ext = true;
+      if (!ytFresh) ytPaint(r, im);
     };
     im.src = "ekrany/yt_tremba.jpg";
+  };
+  const ytCheck = () => {
+    if (ytGone || ytBusy || document.hidden || Date.now() - ytAt < YT_EVERY) return;
+    ytAt = Date.now();
+    ytBusy = true;
+    fetch(ytUrl, { cache: "no-cache" }).then((x) => x.ok ? x.json() : null).then((m) => {
+      const file = m && m.file;
+      if (ytGone || typeof file !== "string" || !/^yt-[0-9a-f]{12}\.jpg$/.test(file) || file === ytFile) {
+        ytBusy = false;
+        return;
+      }
+      const im = new Image();
+      im.onerror = () => {
+        ytBusy = false;
+      };
+      im.onload = () => {
+        im.onload = im.onerror = null;
+        ytBusy = false;
+        if (ytGone || !im.width || !im.height) return;
+        ytFresh = im;
+        ytFile = file;
+        for (const r of out) if (r.kind === "yt" && /YouTube/i.test(r.slot)) ytPaint(r, im);
+      };
+      im.src = new URL(file, new URL(ytUrl, location.href)).href;
+    }).catch(() => {
+      ytBusy = false;
+    });
+  };
+  const ytStop = () => {
+    ytGone = true;
+    ytFresh = null;
+    clearInterval(ytTimer);
+    document.removeEventListener("visibilitychange", ytCheck);
   };
   for (const r of out) if (/YouTube/i.test(r.slot)) {
     r.kind = "yt";
     loadYT(r);
+  }
+  if (ytUrl && out.some((r) => /YouTube/i.test(r.slot))) {
+    ytCheck();
+    ytTimer = setInterval(ytCheck, 6e5);
+    document.addEventListener("visibilitychange", ytCheck);
   }
   const slides = out.filter((r) => r.idx === 1 || r.idx === 4), slT = [];
   let slGone = false;
@@ -703,10 +762,10 @@ async function initEkrany(ctx) {
     if (!L.length) return;
     const show = (r, n) => {
       r.back = () => show(r, n);
-      if (r.vidOwn) return;
+      if (r.vidOwn || r.ov) return;
       const im = new Image();
       im.onload = () => {
-        if (r.vidOwn) return;
+        if (r.vidOwn || r.ov) return;
         const s = Math.max(r.W / im.width, r.H / im.height), w = im.width * s, h = im.height * s;
         r.g.globalCompositeOperation = "source-over";
         r.g.globalAlpha = 1;
@@ -736,7 +795,7 @@ async function initEkrany(ctx) {
   const streams = out.filter((r) => SLOTS[r.idx] === "stream");
   let pvT = 0, pvGone = false;
   const pvOff = () => {
-    for (const r of streams) if (r.pv) {
+    for (const r of streams) if (r.pv && !r.ov) {
       r.pv = false;
       r.ext = false;
       r.gain = 1;
@@ -767,6 +826,7 @@ async function initEkrany(ctx) {
       im.onload = () => {
         if (pvGone) return URL.revokeObjectURL(im.src);
         for (const r of streams) {
+          if (r.ov) continue;
           const s = Math.max(r.W / im.width, r.H / im.height), w = im.width * s, h = im.height * s;
           r.g.globalCompositeOperation = "source-over";
           r.g.drawImage(im, (r.W - w) / 2, (r.H - h) / 2, w, h);
@@ -789,6 +849,11 @@ async function initEkrany(ctx) {
   }
   const initVid = () => {
     const LOCAL = "ekrany/", timersRe = [];
+    const ytKeep = (r) => qs?.get("ek_yt") !== "0" && /YouTube/i.test(r.slot), LIVE = out.some(ytKeep) ? 1 : 2;
+    const ytMerge = (M) => {
+      const y = M.find((e) => out.some((o) => o.idx === e.slot && ytKeep(o)));
+      return y ? M.map((e) => e.slot === 1 && e.base === y.base ? { ...e, files: [.../* @__PURE__ */ new Set([...e.files, ...y.files])] } : e) : M;
+    };
     const remote = (() => {
       try {
         const p = qs?.get("ek_klipy");
@@ -896,6 +961,10 @@ async function initEkrany(ctx) {
         const p = v.play();
         if (p && p.catch) p.catch((e) => {
           if (it.v !== v || e && e.name === "AbortError") return;
+          if (e && e.name === "NotAllowedError" && !v.muted) {
+            v.muted = true;
+            return play(it);
+          }
           fail(it, "play");
         });
       } catch (e) {
@@ -944,9 +1013,9 @@ async function initEkrany(ctx) {
       if (gone) return;
       const now = performance.now();
       for (const it of items) {
-        if (it.dead || it.busy || !it.go) continue;
+        if (it.dead || it.busy || !it.go || it.r.ov && it.r.ov !== "clips") continue;
         if (now - it.r.seen < 2e3 && inView(it.r)) it.inAt = now;
-        const want = !document.hidden && now - it.r.seen < 2e3 && now - it.inAt < 2e3;
+        const want = !document.hidden && (it.r.proj || it.r.snd || now - it.r.seen < 2e3 && now - it.inAt < 2e3);
         if (want) {
           if (!it.v) make(it);
           if (it.v && it.v.paused) play(it);
@@ -956,7 +1025,7 @@ async function initEkrany(ctx) {
     const draw = (now) => {
       for (const it of items) {
         const v = it.v, r = it.r;
-        if (!v || it.dead || v.paused || v.readyState < 2 || now - it.drawn < 32 || v.currentTime === it.time || !v.videoWidth) continue;
+        if (!v || it.dead || r.ov && r.ov !== "clips" || v.paused || v.readyState < 2 || now - it.drawn < 32 || v.currentTime === it.time || !v.videoWidth) continue;
         try {
           cover(r, v, v.videoWidth, v.videoHeight);
         } catch (e) {
@@ -978,7 +1047,7 @@ async function initEkrany(ctx) {
       const im = new Image(), name = p.files[0], base = p.base;
       p.shown = base + name;
       im.onload = () => {
-        if (gone || p.shown !== base + name) return;
+        if (gone || p.shown !== base + name || p.r.ov && p.r.ov !== "clips") return;
         p.r.vidOwn = true;
         p.r.ext = true;
         p.r.kind = "yt";
@@ -998,11 +1067,13 @@ async function initEkrany(ctx) {
       im.src = base + "vid/" + name + ".jpg";
     };
     let k = 0;
+    let lastM = [];
     const apply = (M) => {
-      for (const e of M) {
-        const r = out.find((o) => o.idx === e.slot && o.slot !== "chat" && o.kind !== "card");
-        if (!r) continue;
-        if (coarse && r.idx !== 2) {
+      lastM = M;
+      for (const e of ytMerge(M)) {
+        const r = out.find((o) => o.idx === e.slot && o.slot !== "chat" && (o.k0 || o.kind) !== "card");
+        if (!r || ytKeep(r) && r.ov !== "clips") continue;
+        if (coarse && r.idx !== LIVE) {
           let p = posters.find((q) => q.r === r);
           if (!p) posters.push(p = { r, shown: "" });
           p.files = e.files;
@@ -1012,7 +1083,7 @@ async function initEkrany(ctx) {
         }
         let it = items.find((q) => q.r === r);
         if (!it) {
-          const x = it = { r, files: e.files, base: e.base, next: null, n: 0, v: null, dead: false, busy: false, go: false, inAt: -1e9, drawn: 0, time: -1, dimAt: 0 };
+          const x = it = { r, files: e.files, base: e.base, next: null, n: 0, v: null, dead: false, busy: false, go: false, inAt: -1e9, drawn: 0, time: -1, dimAt: 0, own: ytKeep(r) };
           items.push(x);
           timers.push(setTimeout(() => {
             x.go = true;
@@ -1034,6 +1105,7 @@ async function initEkrany(ctx) {
     const start = () => (remote ? getRemote().catch(() => getLocal()) : getLocal()).then((M) => {
       if (gone) return;
       apply(M);
+      for (const r of out) if (r.ov) sync(r);
       watch = setInterval(step, 500);
       if (remote) timersRe.push(setInterval(() => {
         getRemote().then((N) => {
@@ -1042,7 +1114,77 @@ async function initEkrany(ctx) {
         });
       }, 36e5));
     });
+    const sync = (r) => {
+      for (const p of posters) if (p.r === r) p.shown = "";
+      if (r.ov && r.ov !== "clips") {
+        for (const it of items) if (it.r === r) release(it);
+        for (const p of posters) if (p.r === r) p.shown = "";
+      }
+      const own = items.findIndex((q) => q.r === r && q.own);
+      if (own >= 0 && r.ov !== "clips") {
+        release(items[own]);
+        items.splice(own, 1);
+        for (const p of posters) if (p.r === r) p.shown = "";
+      }
+      if (lastM.length) {
+        let it = items.find((q) => q.r === r);
+        const slotE = lastM.find((e2) => e2.slot === r.idx), e = slotE || lastM[0];
+        if (coarse && r.idx !== LIVE) {
+          if (r.ov === "clips" || !r.ov && slotE && !ytKeep(r)) {
+            let p = posters.find((q) => q.r === r);
+            if (!p) posters.push(p = { r, shown: "" });
+            p.files = e.files;
+            p.base = e.base;
+            if (p.shown !== e.base + e.files[0]) poster(p);
+          }
+        } else if (r.ov === "clips" && !it) items.push({ r, files: e.files, base: e.base, next: null, n: 0, v: null, dead: false, busy: false, go: true, inAt: -1e9, drawn: 0, time: -1, dimAt: 0, own: !slotE || ytKeep(r) });
+        else if (it) {
+          it.time = -1;
+          it.dimAt = 0;
+        }
+      }
+      step();
+    };
+    const videoItem = (r) => items.find((q) => q.r === r && !q.dead && (!r.ov || r.ov === "clips"));
+    const PREF = [1, 4, 2, 0, 3, 5];
+    let projOn = false, projR = null;
+    const projPick = () => {
+      let found = null;
+      for (let i = 0; i < PREF.length && !found; i++) for (const it of items) if (it.r.idx === PREF[i] && !it.dead && (!it.r.ov || it.r.ov === "clips")) {
+        found = it;
+        break;
+      }
+      const r = found && projOn ? found.r : null;
+      if (r !== projR) {
+        if (projR) projR.proj = false;
+        projR = r;
+        if (r) {
+          r.proj = true;
+          step();
+        }
+      }
+      return found;
+    };
+    const projector = (on) => {
+      projOn = !!on;
+      const it = projPick();
+      if (on && !it) projOn = false;
+      return !on || !!it;
+    };
+    const projVideo = () => {
+      const it = projPick();
+      return it && it.v && it.v.readyState >= 2 ? it.v : null;
+    };
     document.addEventListener("visibilitychange", step);
+    const sonStep = (e) => {
+      const now = performance.now();
+      for (const it of items) {
+        if (e.detail.asleep) it.was = !!(it.v && !it.v.paused);
+        else if (it.was) it.r.seen = it.inAt = now;
+      }
+      step();
+    };
+    window.addEventListener?.("son", sonStep);
     poll = setInterval(() => {
       if (!html.classList.contains("ready")) return;
       clearInterval(poll);
@@ -1050,6 +1192,12 @@ async function initEkrany(ctx) {
     }, 500);
     return {
       draw,
+      sync,
+      videoItem,
+      projector,
+      projVideo,
+      count: () => items.filter((it) => !it.dead && (!it.r.ov || it.r.ov === "clips")).length,
+      coarse,
       stats: () => ({ playing: items.filter((it) => it.v && !it.v.paused).length, slots: items.filter((it) => !it.dead).map((it) => it.r.idx), err: err.slice() }),
       dispose() {
         gone = true;
@@ -1058,6 +1206,7 @@ async function initEkrany(ctx) {
         timersRe.forEach(clearInterval);
         timers.forEach(clearTimeout);
         document.removeEventListener("visibilitychange", step);
+        window.removeEventListener?.("son", sonStep);
         for (const it of items) release(it);
         for (const r of out) if (r.kind !== "chat" && (r.vidOwn || items.some((it) => it.r === r))) r.tex.dispose();
       }
@@ -1106,7 +1255,77 @@ async function initEkrany(ctx) {
     chatDirty = false;
   };
   requestAnimationFrame(tick);
-  const api = { screens: out, group, J, live, setContent(i, texture) {
+  const at = (i) => out.find((o) => o.idx === i);
+  const setKind = (i, kind) => {
+    const r = at(i);
+    if (!r || kind && !["clips", "chat", "card", "hrymni"].includes(kind)) return "bad";
+    if ((kind === "card" || kind === "chat") && !mon) return "bad";
+    if (kind === "clips") {
+      if (!vid) return "novid";
+      if (!vid.coarse && r.ov !== "clips" && !vid.videoItem(r) && vid.count() >= 4) return "limit";
+    }
+    if (!r.ov && !kind) return "ok";
+    if (r.k0 === void 0) r.k0 = r.kind;
+    r.ov = kind || null;
+    const want = kind ? kind === "clips" ? "yt" : kind : r.k0;
+    r.vidOwn = false;
+    r.ext = false;
+    r.pv = false;
+    r.gain = 1;
+    r.last = 0;
+    r.key = void 0;
+    r.k = null;
+    r.box = null;
+    r.kind = want;
+    if (want === "hrymni") {
+      for (const o of out) if (o !== r && o.kind === "hrymni") {
+        if (o.k0 === void 0) o.k0 = o.kind;
+        o.ov = "chat";
+        o.kind = "chat";
+        o.k = null;
+        o.box = null;
+      }
+      if (!hr) {
+        hr = createHrymni({ ff: FF });
+        hrBorn = performance.now();
+      }
+    }
+    if (hr && !out.some((o) => o.kind === "hrymni")) {
+      hr.dispose();
+      hr = null;
+    }
+    r.g.globalCompositeOperation = "source-over";
+    r.g.globalAlpha = 1;
+    r.g.fillStyle = "#101114";
+    r.g.fillRect(0, 0, r.W, r.H);
+    r.tex.needsUpdate = true;
+    applyNk(nk);
+    if (vid) vid.sync(r);
+    if (!kind && r.back) r.back();
+    return "ok";
+  };
+  const ext = {
+    setKind,
+    what: (i) => {
+      const r = at(i);
+      return r ? r.ov || r.kind : "";
+    },
+    hasVideo: (i) => {
+      const r = at(i);
+      return !!(r && vid && vid.videoItem(r));
+    },
+    videoOf: (i) => {
+      const r = at(i), it = r && vid && vid.videoItem(r);
+      return it && it.v || null;
+    },
+    hold: (i, on) => {
+      const r = at(i);
+      if (r) r.snd = !!on;
+    },
+    projector: (on) => !!(vid && vid.projector(on)),
+    projVideo: () => vid ? vid.projVideo() : null
+  };
+  const api = { ...ext, screens: out, group, J, live, setContent(i, texture) {
     const r = out[i];
     if (!r) return;
     r.ext = !!texture;
@@ -1114,6 +1333,7 @@ async function initEkrany(ctx) {
   }, setHas(i, v) {
     out[i].mat.uniforms.uHas.value = v ? 1 : 0;
   }, chatPush: addMsg, stats: () => ({ fps, n: out.length, chat: typeof mon !== "undefined" && mon ? mon.n() : chat.length, ...vid ? { vid: vid.stats() } : {}, ...typeof hr !== "undefined" && hr ? { hrymni: hr.stats() } : {} }), dispose() {
+    ytStop();
     pvGone = true;
     slGone = true;
     slT.forEach(clearInterval);

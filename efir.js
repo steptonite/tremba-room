@@ -273,9 +273,9 @@ async function initEfir(ctx) {
     return true;
   }
   setInterval(() => {
-    if (!erRun && !qs.has("noer") && !window.__paused) startER(0);
+    if (!erRun && !qs.has("noer") && !window.__paused && !(window.__monitor && window.__monitor.holding()) && !(window.__kamStop && window.__kamStop.holding())) startER(0);
   }, 3e3);
-  window.__efirER = { start: startER, shots: SH, pose: (t) => {
+  window.__efirER = { run: () => erRun, t: () => erT, start: startER, shots: SH, pose: (t) => {
     if (!ER) buildER();
     return erPose(t);
   }, T: () => ER && ER.T, ER: () => ER };
@@ -992,7 +992,7 @@ async function initEfir(ctx) {
     let on = qs.get("chat3d") !== "0";
     if (on) {
       html.classList.add("efir-c3");
-      import("./chat3d.js?v=7").then((m) => m.initChat3d({ scene: ctx.scene, THREE: ctx.THREE, camera, renderer, qs, CH })).catch((e) => {
+      import("./chat3d.js?v=2212_k32e5").then((m) => m.initChat3d({ scene: ctx.scene, THREE: ctx.THREE, camera, renderer, qs, CH })).catch((e) => {
         console.warn("chat3d", e);
         html.classList.remove("efir-c3");
       });
