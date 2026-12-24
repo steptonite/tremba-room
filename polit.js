@@ -660,6 +660,12 @@ async function play(name, opt = {}) {
     if (cur && cur.preset === preset) cur = null;
   } };
   cur = { name, route, preset };
+  if (window.__efirER && window.__efirER.run()) {
+    try {
+      A.stop();
+    } catch {
+    }
+  }
   A.run(preset);
   return true;
 }
@@ -685,7 +691,7 @@ function onDone() {
 }
 function initPolit(ctx) {
   if (window.__polit) return;
-  import("./kamera.js?v=2212_k32e5").then((m) => m.initKamera(ctx)).catch((e) => console.warn("kamera", e));
+  import("./kamera.js?v=2312_k32f").then((m) => m.initKamera(ctx)).catch((e) => console.warn("kamera", e));
   const OBS = !!ctx.OBS;
   const touch = () => {
     lastTouch = nowMs();
@@ -738,6 +744,11 @@ function initPolit(ctx) {
       if (N) N.S.paused = wasP;
       return out;
     },
+    stopOf: (n) => {
+      const d = ROUTES[n];
+      return d ? d.stops[d.stops.length - 1] : null;
+    },
+    /* kam2 */
     goTo: (def) => play(def, {}),
     fade() {
       autoOn = false;

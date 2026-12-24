@@ -72,21 +72,48 @@ function on() {
   ov.id = "tvOv";
   ov.style.cssText = "position:fixed;inset:0;z-index:40;cursor:grab;touch-action:none;background:transparent";
   const hint = document.createElement("div");
-  hint.style.cssText = "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:41;padding:6px 14px;border-radius:999px;background:rgba(18,12,9,.7);color:rgba(240,228,207,.8);font:500 12px system-ui;border:1px solid rgba(255,255,255,.12);pointer-events:none";
-  hint.textContent = "Вид зверху · колесо — зум · перетягування — панорама · Esc — назад";
+  hint.style.cssText = "position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;text-align:center;z-index:41;padding:6px 14px;border-radius:999px;background:rgba(18,12,9,.7);color:rgba(240,228,207,.8);font:500 12px system-ui;border:1px solid rgba(255,255,255,.12);pointer-events:none";
+  hint.textContent = typeof matchMedia === "function" && matchMedia("(pointer:coarse)").matches ? "Вид зверху · два пальці — зум · палець — рух" : "Вид зверху · колесо — зум · перетягування — панорама · Esc — назад";
   ov.appendChild(hint);
+  const x = document.createElement("button");
+  x.type = "button";
+  x.id = "tvClose";
+  x.textContent = "✕ Закрити";
+  x.style.cssText = "position:fixed;top:calc(12px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));z-index:41;min-width:44px;min-height:44px;padding:10px 18px;border:0;cursor:pointer;font:700 var(--ui-fs,14px) var(--ui-font,system-ui);color:var(--ui-t1,#f0e4cf);background:var(--ui-glass-dk,rgba(18,12,9,.75));backdrop-filter:var(--ui-blur,blur(8px));-webkit-backdrop-filter:var(--ui-blur,blur(8px));box-shadow:var(--ui-edge,0 0 0 1px rgba(255,255,255,.12)),var(--ui-drop,0 4px 14px rgba(0,0,0,.35));border-radius:var(--ui-r-pill,999px)";
+  x.addEventListener("pointerdown", (e) => e.stopPropagation());
+  x.addEventListener("click", (e) => {
+    e.stopPropagation();
+    off();
+  });
+  ov.appendChild(x);
   let drag = null;
   const vis = () => 2 * H * Math.tan(ST.fov * Math.PI / 360);
+  const pts = /* @__PURE__ */ new Map(), span = () => {
+    const [a, b] = [...pts.values()];
+    return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
+  };
   ov.addEventListener("pointerdown", (e) => {
-    drag = [e.clientX, e.clientY];
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    drag = pts.size === 1 ? [e.clientX, e.clientY] : null;
     ov.setPointerCapture(e.pointerId);
     ov.style.cursor = "grabbing";
   });
-  ov.addEventListener("pointerup", () => {
-    drag = null;
+  const lift = (e) => {
+    pts.delete(e.pointerId);
+    drag = pts.size === 1 ? [...pts.values()][0].slice() : null;
     ov.style.cursor = "grab";
-  });
+  };
+  ov.addEventListener("pointerup", lift);
+  ov.addEventListener("pointercancel", lift);
   ov.addEventListener("pointermove", (e) => {
+    if (pts.has(e.pointerId)) {
+      const two = pts.size === 2, was = two ? span() : 0;
+      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (two) {
+        ST.fov = Math.min(70, Math.max(5, ST.fov * was / span()));
+        return;
+      }
+    }
     if (!drag) return;
     const k = vis() / innerHeight;
     ST.x -= (e.clientX - drag[0]) * k;

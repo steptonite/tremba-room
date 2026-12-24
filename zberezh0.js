@@ -1,9 +1,12 @@
 (function() {
   "use strict";
-  var FLAGS = ["tour", "fire", "v3d", "neytan", "subs", "brand", "noavatar", "fps", "safe", "keys", "viewers", "autoq"];
+  var FLAGS = ["tour", "fire", "v3d", "neytan", "noavatar", "fps", "safe", "keys", "viewers", "autoq"];
   var HIDE = ["fps", "safe", "keys", "viewers"];
-  var KEYS = ["kr_state", "kr_lay", "ef_chat", "ef_jar", "ef_c3", "efir_pos", "ny_snow_amount", "nyr", "ek_mon2", "tq", "sp_snd", "sp_flags", "sp_set", "sp_view", "sp_kam", "sp_krai", "ek_ov", "sp_fps"];
-  var WIPE = ["sp_flags", "sp_set", "sp_view", "sp_kam", "ef_chat", "ef_c3", "efir_pos", "nyr", "ek_mon2", "ny_snow_amount", "sp_krai", "ek_ov", "sp_fps"];
+  var KEYS = (
+    /* karta n723 */
+    ["sp_gpu", "sp_chsnd", "kr_state", "kr_lay", "ef_chat", "ef_jar", "ef_c3", "efir_pos", "ny_snow_amount", "ny_snow_dep", "nyr", "ek_mon2", "tq", "sp_snd", "sp_flags", "sp_set", "sp_view", "sp_kam", "sp_krai", "ek_ov", "sp_fps", "sp_nosubs", "sp_nobrand"]
+  );
+  var WIPE = ["sp_gpu", "sp_chsnd", "sp_flags", "sp_set", "sp_view", "sp_kam", "ef_chat", "ef_c3", "efir_pos", "nyr", "ek_mon2", "ny_snow_amount", "ny_snow_dep", "sp_krai", "ek_ov", "sp_fps", "sp_nosubs", "sp_nobrand"];
   var MAX = 20480, q0 = new URLSearchParams(location.search), on = q0.get("zber") !== "0", panelReload = false;
   var get = function(k) {
     try {
@@ -236,7 +239,7 @@
       if (isReady()) flat(items()).forEach(function(it) {
         var p = it.p;
         if (!p || p === "cmd" || done[p] || saved[p] == null) return;
-        if (explicit(p, q) || p === "cam" && touched || p === "chatkk" && saved.krc != null && chatPct() != null && saved.krc !== chatPct()) {
+        if (explicit(p, q) || p === "cam" && (touched || window.__kamStop && window.__kamStop.holding()) || p === "chatkk" && saved.krc != null && chatPct() != null && saved.krc !== chatPct()) {
           done[p] = 1;
           return;
         }
@@ -262,6 +265,7 @@
   window.__zber = {
     on,
     restore,
+    note,
     flag: function(n, v, it) {
       if (!on || FLAGS.indexOf(n) < 0) return;
       var o = obj("sp_flags");
@@ -270,7 +274,11 @@
       put("sp_flags", JSON.stringify(o));
     },
     val: function(it, v, row) {
-      if (!on || !it || !it.p) return;
+      if (!on || !it) return;
+      if (!it.p) {
+        if (/^(Скло чату|Розмір чату|Скільки снігу|Де чат|Заломлення|Ширина краю|Мутність|Затемнення)$/.test(it.l)) note(row);
+        return;
+      }
       setVal(it.p, v);
       if (it.p === "chatkk") setVal("krc", chatPct());
       note(row);

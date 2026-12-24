@@ -3,7 +3,7 @@ import { create as createHrymni } from "./hrymni.js?v=1";
 const PITCH = 11e-4;
 const VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const FS = `
-uniform sampler2D uMap; uniform vec2 uPix; uniform float uHas, uGlow, uGain, uT; varying vec2 vUv;
+uniform sampler2D uMap; uniform vec2 uPix; uniform float uHas, uGlow, uGain, uT, uClean; varying vec2 vUv; /* k32f monitory: uClean = сторінка з текстом */
 void main(){
   vec2 g = vUv * uPix; vec2 fw = fwidth(g); float f = max(fw.x, fw.y);
   float subV = 1.0 - smoothstep(0.07, 0.26, fw.x), rowV = 1.0 - smoothstep(0.22, 0.65, f);
@@ -13,11 +13,11 @@ void main(){
   vec3 tri = (vec3(0.07) + own * 0.93) * mix(0.35, 1.0, wx) * 2.3;   // середнє ~1: яскравість не просідає при згасанні
   float wy = smoothstep(0.0, 0.14, cell.y) * (1.0 - smoothstep(0.84, 1.0, cell.y));
   float gap = mix(1.0, mix(0.35, 1.0, wy) * 1.18, rowV);               // темні міжпіксельні щілини по вертикалі
-  vec3 mask = mix(vec3(1.0), tri, subV) * gap;
+  vec3 mask = mix(mix(vec3(1.0), tri, subV) * gap, vec3(1.0), uClean); // без тріад і щілин: на тексті вони дають муар
   vec3 c = texture2D(uMap, vUv).rgb;
   vec3 bloom = texture2D(uMap, vUv, 4.5).rgb;
   vec3 base = uHas > 0.5 ? c : vec3(0.010, 0.012, 0.016) + 0.012 * vec3(sin(vUv.y * 40.0 + uT) * 0.5 + 0.5);
-  vec3 col = base * mask * uGain + bloom * uGlow * (uHas > 0.5 ? 1.0 : 0.0);
+  vec3 col = base * mask * uGain + bloom * uGlow * (1.0 - 0.8 * uClean) * (uHas > 0.5 ? 1.0 : 0.0);
   vec2 q = vUv - 0.5; col *= 1.0 - 0.35 * dot(q, q);                     // легке віньєтування скла
   col += (1.0 - uHas) * mask * 0.012;                                    // без контенту: ледь видима сітка
   gl_FragColor = vec4(col, 1.0);
@@ -142,10 +142,12 @@ async function initEkrany(ctx) {
   };
   for (const s of J.screens) {
     const P = s.plate, asp = P.w / P.h, H = P.h > P.w ? 640 : 360, W = Math.round(H * asp);
+    const page = /YouTube/i.test(s.slot), ss = page ? 2.5 : 1;
     const cv = document.createElement("canvas");
-    cv.width = W;
-    cv.height = H;
+    cv.width = Math.round(W * ss);
+    cv.height = Math.round(H * ss);
     const g = cv.getContext("2d");
+    g.scale(cv.width / W, cv.height / H);
     const tex = mkTex(cv);
     const mat = new THREE.ShaderMaterial({
       vertexShader: VS,
@@ -155,7 +157,7 @@ async function initEkrany(ctx) {
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
-      uniforms: { uMap: { value: tex }, uPix: { value: new THREE.Vector2(Math.round(P.w_m / pitch), Math.round(P.h_m / pitch)) }, uHas: { value: 1 }, uGlow: { value: 0.22 }, uGain: { value: 1 }, uT: { value: 0 } }
+      uniforms: { uMap: { value: tex }, uPix: { value: new THREE.Vector2(Math.round(P.w_m / pitch), Math.round(P.h_m / pitch)) }, uHas: { value: 1 }, uGlow: { value: 0.22 }, uGain: { value: 1 }, uT: { value: 0 }, uClean: { value: page ? 1 : 0 } }
     });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(P.w, P.h), mat);
     mesh.name = "ekran_" + s.idx;
@@ -180,6 +182,10 @@ async function initEkrany(ctx) {
       group.add(fr);
     }
     const rec = { idx: s.idx, name: s.name, slot: s.slot, mesh, mat, cv, g, tex, seen: 0, last: 0, W, H, kind: s.slot === "chat" ? "chat" : "stub", gain: 1 };
+    if (page) {
+      const fw = (+(qs && qs.get("ek_frame_w")) || 0.012) * (P.w / P.w_m);
+      rec.inset = [W * (fw / P.w + 4e-3), H * (fw / P.h + 4e-3)];
+    }
     out.push(rec);
   }
   const hc = document.createElement("canvas");
@@ -524,22 +530,50 @@ async function initEkrany(ctx) {
       r.tex.needsUpdate = true;
     }
     const cache = /* @__PURE__ */ new WeakMap();
+    const bdg = /* @__PURE__ */ new Map();
+    let bver = 0;
+    const MODB = "https://static-cdn.jtvnw.net/badges/v1/3267646d-33f0-4b17-b3df-f923a41db1d0/2";
+    const badge = (u) => {
+      let o = bdg.get(u);
+      if (o) return o;
+      const im = new Image();
+      o = { im, ok: false, err: false };
+      bdg.set(u, o);
+      im.crossOrigin = "anonymous";
+      im.onload = () => {
+        o.ok = true;
+        bver++;
+      };
+      im.onerror = () => {
+        o.err = true;
+        bver++;
+      };
+      im.src = u;
+      return o;
+    };
     function layout(r, m, s) {
       let per = cache.get(m);
       if (!per) cache.set(m, per = {});
       const hit = per[r.idx];
-      if (hit && hit.toks === m.toks && hit.ev === s.ev && hit.f === fontsOk) return hit.lines;
-      const { g } = r, { x0, x1, fs, eh } = r.box, BOLD = `700 ${fs}px ${FF}`, NORM = `500 ${fs}px ${FF}`;
-      const lines = [[]];
+      if (hit && hit.toks === m.toks && hit.ev === s.ev && hit.f === fontsOk && hit.b === bver) return hit.lines;
+      const { g } = r, { x0, x1, fs, lh, eh, bs, bgap, elh } = r.box, BOLD = `700 ${fs}px ${FF}`, NORM = `500 ${fs}px ${FF}`;
+      const newLine = () => {
+        const l = [];
+        l.h = lh;
+        return l;
+      };
+      const lines = [newLine()];
       let x = x0;
       const nl = () => {
-        lines.push([]);
+        lines.push(newLine());
         x = x0;
       };
       const put = (it, w) => {
         if (x + w > x1 && x > x0) nl();
         it.x = x;
-        lines[lines.length - 1].push(it);
+        const l = lines[lines.length - 1];
+        l.push(it);
+        if (it.em) l.h = elh;
         x += w;
       };
       const word = (t, col2, font) => {
@@ -565,13 +599,27 @@ async function initEkrany(ctx) {
         }
         put({ s: t, col: col2, font }, w);
       };
+      const space = () => {
+        if (x > x0) {
+          g.font = NORM;
+          x += g.measureText(" ").width;
+        }
+      };
       if (m.name) {
+        const urls = m.badges && m.badges.length ? m.badges : m.mod ? [MODB] : [];
+        for (const u of urls) {
+          const o = badge(u);
+          if (o.err) continue;
+          put({ bd: o, w: bs }, bs);
+          x += bgap;
+        }
+        const label = m.act ? m.name : m.name + ":";
         g.font = BOLD;
-        const nw = g.measureText(m.name + ":").width;
-        word(m.name + ":", m.color || "#efeff1", nw > x1 - x0 ? `700 ${Math.floor(fs * (x1 - x0) / nw)}px ${FF}` : BOLD);
-        x += fs * 0.3;
+        const nw = g.measureText(label).width;
+        word(label, m.color || "#efeff1", nw > x1 - x0 ? `700 ${Math.floor(fs * (x1 - x0) / nw)}px ${FF}` : BOLD);
+        space();
       }
-      const col = m.act && m.color ? m.color : "#eceef2";
+      const col = m.act && m.color ? m.color : "#efeff1";
       for (const t of m.toks || []) {
         if (t.e) {
           let o = null;
@@ -581,69 +629,75 @@ async function initEkrany(ctx) {
           }
           if (o && o.ok && o.im.naturalHeight) {
             const w = Math.min(x1 - x0, eh * o.im.naturalWidth / o.im.naturalHeight);
-            put({ im: o.im, w }, w + 2);
+            put({ im: o.im, w, em: 1 }, w);
           } else word(String(t.n || ""), col, NORM);
-        } else if (/^\s+$/.test(t.t)) {
-          if (x > x0) {
-            g.font = NORM;
-            x += g.measureText(" ").width;
-          }
-        } else word(String(t.t), col, NORM);
+        } else if (/^\s+$/.test(t.t)) space();
+        else word(String(t.t), col, NORM);
       }
-      per[r.idx] = { toks: m.toks, ev: s.ev, f: fontsOk, lines };
+      per[r.idx] = { toks: m.toks, ev: s.ev, f: fontsOk, b: bver, lines };
       return lines;
     }
     const NONE = [];
     const geom = (r) => {
-      const P = J.screens.find((q) => q.idx === r.idx).plate, frame = Math.ceil(0.012 * r.W / P.w_m), pad = frame + Math.round(r.W * 0.05);
-      const sm = Math.min(r.W, r.H), fs = Math.round(sm * 0.072);
-      return { pad, x0: pad, x1: r.W - pad, fs, lh: Math.round(fs * 1.38), eh: Math.round(fs * 1.3), head: pad + Math.round(sm * 0.13) };
+      const P = J.screens.find((q) => q.idx === r.idx).plate, frame = Math.ceil(0.012 * r.W / P.w_m), fs = Math.round(Math.min(r.W, r.H) * 0.05), k = fs / 13, pad = frame + Math.round(12 * k);
+      return { frame, pad, x0: pad, x1: r.W - pad, fs, lh: Math.round(20 * k), eh: Math.round(28 * k), elh: Math.round(30 * k), bs: Math.round(18 * k), bgap: Math.round(4 * k), gap: Math.round(8 * k), head: frame + Math.round(30 * k) };
     };
     function chatDraw(r, now) {
-      const s = src(), c = info(), msgs = s && s.msgs || NONE, last2 = msgs[msgs.length - 1];
-      const k = [msgs, msgs.length, last2, last2 && last2.toks, s && s.ev, s && s.open, !!c.logo, c.name, fontsOk];
-      if (r.k && k.every((v, i) => v === r.k[i])) return;
+      const s = src(), msgs = s && s.msgs || NONE, last2 = msgs[msgs.length - 1];
+      if (r.k && r.k[0] === msgs && r.k[1] === msgs.length && r.k[2] === last2 && r.k[3] === (last2 && last2.toks) && r.k[4] === (s && s.ev) && r.k[5] === (s && s.open) && r.k[6] === bver && r.k[7] === fontsOk) return;
       if (r.k && (now - r.last < 250 || !inView(r))) return;
-      r.k = k;
+      r.k = [msgs, msgs.length, last2, last2 && last2.toks, s && s.ev, s && s.open, bver, fontsOk];
       r.last = now;
       r.box = r.box || geom(r);
-      const { g, W, H } = r, { pad, fs, lh, eh, head } = r.box, ar = Math.round(Math.min(W, H) * 0.05);
-      g.fillStyle = "#101114";
+      const { g, W, H } = r, { frame, pad, fs, lh, eh, bs, gap, head } = r.box;
+      g.fillStyle = "#18181b";
       g.fillRect(0, 0, W, H);
-      g.fillStyle = "#1a1c21";
-      g.fillRect(0, 0, W, head + 8);
-      avatar(g, c, pad + ar, head - ar, ar);
+      let y = H - frame - gap;
+      const top = head + gap;
+      let drawn = 0;
       g.textAlign = "left";
       g.textBaseline = "middle";
-      g.fillStyle = "#f2f3f5";
-      g.font = `700 ${Math.round(fs * 1.08)}px ${FF}`;
-      g.fillText(c.name || c.ch || CHANNEL, pad + ar * 2 + 12, head - ar + 1);
-      let y = H - pad - lh / 2;
-      const top = head + 8 + lh * 0.6;
-      let drawn = 0;
-      for (let i = msgs.length - 1; i >= 0 && y >= top; i--) {
+      for (let i = msgs.length - 1; i >= 0 && y - lh / 2 >= top; i--) {
         const m = msgs[i];
         if (!m || !m.toks || !m.toks.length) continue;
         const lines = layout(r, m, s);
-        for (let j = lines.length - 1; j >= 0 && y >= top; j--, y -= lh) for (const it of lines[j]) {
-          if (it.im) {
-            if (it.im.naturalHeight) g.drawImage(it.im, it.x, y - eh / 2, it.w, eh);
-          } else {
-            g.font = it.font;
-            g.fillStyle = it.col;
-            g.fillText(it.s, it.x, y);
+        for (let j = lines.length - 1; j >= 0; j--) {
+          const l = lines[j], cy = y - l.h / 2;
+          if (cy - l.h / 2 < top - gap) {
+            y = 0;
+            break;
           }
+          for (let n = 0; n < l.length; n++) {
+            const it = l[n];
+            if (it.bd) {
+              if (it.bd.ok) g.drawImage(it.bd.im, it.x, cy - bs / 2, bs, bs);
+            } else if (it.im) {
+              if (it.im.naturalHeight) g.drawImage(it.im, it.x, cy - eh / 2, it.w, eh);
+            } else {
+              g.font = it.font;
+              g.fillStyle = it.col;
+              g.fillText(it.s, it.x, cy);
+            }
+          }
+          y -= l.h;
         }
         drawn++;
-        y -= Math.round(lh * 0.28);
+        y -= gap;
       }
+      g.textAlign = "center";
       if (!drawn) {
-        g.textAlign = "center";
-        g.fillStyle = "rgba(236,238,242,.5)";
+        g.fillStyle = "rgba(239,239,241,.55)";
         g.font = `500 ${fs}px ${FF}`;
         g.fillText(s && s.open ? "поки тихо" : "чат підключається", W / 2, (head + H) / 2);
-        g.textAlign = "left";
       }
+      g.fillStyle = "#18181b";
+      g.fillRect(0, 0, W, head);
+      g.fillStyle = "#35353b";
+      g.fillRect(0, head, W, Math.max(1, Math.round(fs / 13)));
+      g.fillStyle = "#efeff1";
+      g.font = `600 ${fs}px ${FF}`;
+      g.fillText("Чат", W / 2, frame + (head - frame) / 2);
+      g.textAlign = "left";
       g.textBaseline = "alphabetic";
       r.tex.needsUpdate = true;
     }
@@ -656,7 +710,33 @@ async function initEkrany(ctx) {
     for (const r of out) if (SLOTS[r.idx] === "stream") r.kind = "card";
   }
   let lumX = null;
+  let lumW = null, lumN = 0;
+  const lumP = /* @__PURE__ */ new Map();
   function dimByLum(r) {
+    try {
+      if (!lumW) {
+        lumW = new Worker(URL.createObjectURL(new Blob(["const g = new OffscreenCanvas(16, 16).getContext('2d', { willReadFrequently: true }); onmessage = (e) => { const { id, bm } = e.data; g.clearRect(0, 0, 16, 16); g.drawImage(bm, 0, 0, 16, 16); bm.close(); const d = g.getImageData(0, 0, 16, 16).data; let L = 0; for (let i = 0; i < d.length; i += 4) L += Math.pow((0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255, 2.2); postMessage({ id, L }); };"], { type: "text/javascript" })));
+        lumW.onmessage = (e) => {
+          const q = lumP.get(e.data.id);
+          lumP.delete(e.data.id);
+          if (q) {
+            q.gain = Math.min(1, Math.max(0.3, 0.25 / Math.max(0.01, e.data.L / 256)));
+            applyNk(nk);
+          }
+        };
+      }
+      if (!window.createImageBitmap) return dimSync(r);
+      const id = ++lumN;
+      lumP.set(id, r);
+      createImageBitmap(r.cv).then((bm) => lumW.postMessage({ id, bm }, [bm])).catch(() => {
+        lumP.delete(id);
+        dimSync(r);
+      });
+    } catch (e) {
+      dimSync(r);
+    }
+  }
+  function dimSync(r) {
     try {
       if (!lumX) {
         const c = document.createElement("canvas");
@@ -692,13 +772,15 @@ async function initEkrany(ctx) {
   let ytFresh = null, ytFile = "", ytAt = 0, ytTimer = 0, ytBusy = false, ytGone = false;
   const ytPaint = (r, im) => {
     if (r.vidOwn || r.ov) return;
-    const s = Math.max(r.W / im.width, r.H / im.height);
+    const [ix, iy] = r.inset || [0, 0];
+    const s = Math.min((r.W - 2 * ix) / im.width, (r.H - 2 * iy) / im.height);
     const w = im.width * s, h = im.height * s;
     r.g.globalCompositeOperation = "source-over";
     r.g.globalAlpha = 1;
     r.g.fillStyle = "#fff";
     r.g.fillRect(0, 0, r.W, r.H);
-    r.g.drawImage(im, (r.W - w) / 2, 0, w, h);
+    r.g.imageSmoothingQuality = "high";
+    r.g.drawImage(im, (r.W - w) / 2, (r.H - h) / 2, w, h);
     dimByLum(r);
     r.tex.needsUpdate = true;
     r.ext = true;

@@ -1,6 +1,6 @@
 const LS = "ek_ov", CAM_GAP = 2e3, SET_GAP = 700, VOL = 0.5;
 const EFIR_ZONE = { nx: 0.497, ny: 0.482, fx: 0.484, fy: 0.484, fill: 0.86 };
-const FULL_ZONE = { nx: 0, ny: 0, fx: 1, fy: 1, fill: 0.82 };
+const FULL_ZONE = { nx: 0, ny: 0, fx: 1, fy: 0.973, fill: 0.74 };
 const KIND = { "кліпи": "clips", "клипи": "clips", "клипы": "clips", "чат": "chat", "картка": "card", "карточка": "card", "гримні": "hrymni", "авто": null };
 const NAME = { clips: "кліпи", yt: "відео", chat: "чат", card: "картка", hrymni: "гримні", stub: "заставка", auto: "авто" };
 const ON = /^(on|вкл|увімк|увімкнути|1)$/, OFF = /^(off|викл|вимк|вимкнути|0)$/;
@@ -34,8 +34,15 @@ function order(screens) {
     return Math.abs(A[0] - B[0]) < 1 ? B[1] - A[1] : A[0] - B[0];
   }).map((s) => s.idx);
 }
+const MONFRAC = [0.27, 0.19, 0.18, 0.11, 0.2, 0.29];
 function fitDist(P, vfov, aspect, z) {
   const t = Math.tan(vfov * Math.PI / 360);
+  if (P.frac) {
+    const rim = P.w_m ? 0.024 * P.w / P.w_m : 0, h = (P.h + rim) / 2, w = (P.w + rim) / 2;
+    let d = Math.max(h / (t * P.frac), w / (t * aspect * 0.9));
+    if (z.fx < 1) d = Math.max(d, h / (t * 0.85 * z.fy), w / (t * aspect * 0.85 * z.fx));
+    return d;
+  }
   return Math.max(P.h / 2 / (t * z.fill * z.fy), P.w / 2 / (t * aspect * z.fill * z.fx));
 }
 function poseFor(P, vfov, aspect, z, az, k, aim, o) {
@@ -101,15 +108,8 @@ function initMonitor(ctx, opt = {}) {
     const t = Math.tan(camera.fov * Math.PI / 360), hw = P.w / 2, near = fitDist(P, camera.fov, camera.aspect, zone) * k - hw * Math.abs(Math.sin(az));
     return near > 0 && hw * Math.cos(az) <= 0.96 * zone.fx * t * camera.aspect * near && P.h / 2 <= 0.96 * zone.fy * t * near;
   }
-  const PREF = qs.get("efir") === "1" ? { 1: [[0, 1]], 2: [[-24, 1.15], [-24, 1.3], [-24, 1.5], [-12, 1.5]] } : {};
   function choose(P, n) {
-    const c = {}, K = [1, 0.9, 1.15, 1.3, 1.5, 1.75], D = [0, 12, -12, 24, -24, 36, -36];
-    for (const [deg, k] of PREF[n] || []) {
-      const az = deg * Math.PI / 180;
-      if (!fits(P, az, k)) continue;
-      poseFor(P, camera.fov, camera.aspect, zone, az, k, null, c);
-      if (!(W.__kol && W.__kol.inside(c, 0.12))) return { az, k };
-    }
+    const c = {}, K = [1, 1.02, 0.98], D = [0, 4, -4, 8, -8];
     for (const k of K) for (const deg of D) {
       const az = deg * Math.PI / 180;
       if (!fits(P, az, k)) continue;
@@ -121,11 +121,11 @@ function initMonitor(ctx, opt = {}) {
       poseFor(P, camera.fov, camera.aspect, zone, az, k, null, c);
       if (!(W.__kol && W.__kol.inside(c, 0.12))) return { az, k };
     }
-    for (const k of [2, 2.25, 2.5]) for (const deg of D) {
+    for (const k of K) for (const deg of D) {
       const az = deg * Math.PI / 180;
       if (!fits(P, az, k)) continue;
       poseFor(P, camera.fov, camera.aspect, zone, az, k, null, c);
-      if (!(W.__kol && W.__kol.inside(c, 0.12))) return { az, k };
+      if (!(W.__kol && W.__kol.inside(c, 0.02))) return { az, k };
     }
     return { az: 0, k: 1 };
   }
@@ -154,8 +154,9 @@ function initMonitor(ctx, opt = {}) {
     S.t = 0;
     S.lift = liftFor(from, to);
   }
+  const plateOf = (sc, n) => Object.assign({}, sc.plate, { frac: MONFRAC[n - 1] });
   function aimAt(sc) {
-    const t = poseFor(sc.plate, camera.fov, camera.aspect, zone, S.az, S.k, aim, {});
+    const t = poseFor(plateOf(sc, S.n), camera.fov, camera.aspect, zone, S.az, S.k, aim, {});
     S.fov = camera.fov;
     S.asp = camera.aspect;
     return t;
@@ -204,7 +205,7 @@ function initMonitor(ctx, opt = {}) {
       S.phase = "";
       S.saved = null;
       S.finishing = false;
-      soundOff();
+      if (!snd.free) soundOff();
       if (done && sv && sv.lock) setTimeout(() => {
         if (W.__kamStop) W.__kamStop.set(true, { pose: sv.pose, saved: sv.prior });
       }, 0);
@@ -249,7 +250,7 @@ function initMonitor(ctx, opt = {}) {
       S.active = true;
     }
     S.n = n;
-    const c = choose(sc.plate, n);
+    const c = choose(plateOf(sc, n), n);
     S.az = c.az;
     S.k = c.k;
     flight(aimAt(sc));
@@ -381,7 +382,8 @@ function initMonitor(ctx, opt = {}) {
   }
   function soundTick() {
     if (!snd.n) return;
-    if (!S.active || S.n !== snd.n || S.phase !== "fly" && S.phase !== "hold") return soundOff();
+    if (S.active && S.n === snd.n) snd.free = false;
+    if (!(snd.free && !S.active) && (!S.active || S.n !== snd.n || S.phase !== "fly" && S.phase !== "hold")) return soundOff();
     const e = ek(), v = e && e.videoOf(snd.idx);
     if (v !== snd.v) {
       mute(snd.v);
@@ -404,14 +406,39 @@ function initMonitor(ctx, opt = {}) {
     snd.idx = -1;
     snd.v = null;
     snd.hint = false;
+    snd.free = false;
+    if (st.s) {
+      delete st.s;
+      save();
+    }
   }
-  function soundOn(n, sc) {
+  function soundOn(n, sc, quiet) {
     soundOff();
     snd.n = n;
     snd.idx = sc.idx;
     ek().hold(sc.idx, true);
     snd.timer = setInterval(soundTick, 100);
-    toast("Монітор " + n + ": звук on");
+    if (quiet) snd.free = true;
+    else soundLabel(n);
+    st.s = n;
+    save();
+  }
+  function hasAudio(v) {
+    if (!v) return null;
+    if (v.audioTracks) return v.readyState ? v.audioTracks.length > 0 : null;
+    if (typeof v.mozHasAudio === "boolean") return v.readyState ? v.mozHasAudio : null;
+    if (typeof v.webkitAudioDecodedByteCount !== "number") return null;
+    if (v.webkitAudioDecodedByteCount > 0) return true;
+    return v.webkitVideoDecodedByteCount > 0 && v.currentTime > 0.5 ? false : null;
+  }
+  function soundLabel(n, left) {
+    if (snd.n !== n) return;
+    const has = hasAudio(snd.v);
+    if (has === null && (left === void 0 ? 30 : left) > 0) {
+      setTimeout(() => soundLabel(n, (left === void 0 ? 30 : left) - 1), 200);
+      return;
+    }
+    toast(has === false ? "Монітор " + n + ": у цьому кліпі нема звуку" : "Монітор " + n + ": звук on", has !== false);
   }
   const load = () => {
     try {
@@ -488,6 +515,14 @@ function initMonitor(ctx, opt = {}) {
     }
     clearInterval(boot);
     for (const i of Object.keys(st.k)) if (e.J.screens.some((s) => s.idx === +i) && Object.values(KIND).includes(st.k[i])) e.setKind(+i, st.k[i]);
+    if (st.s) {
+      const q = screenOf(st.s);
+      if (q) soundOn(st.s, q, true);
+      else {
+        delete st.s;
+        save();
+      }
+    }
     if (st.p) {
       let n = 0;
       const w = setInterval(() => {
@@ -517,6 +552,7 @@ function initMonitor(ctx, opt = {}) {
       if (c.t === "reset") return reset();
       if (!ek()) return toast("Монітори ще вантажаться", false);
       const t = now();
+      if (tags && tags._test) lastCam = lastSet = -1e9;
       if (c.t === "proj") {
         if (c.kind === "bad") return toast("!проєктор кліпи, чат, картка або авто", false);
         if (t - lastSet < SET_GAP) return;
@@ -587,6 +623,14 @@ function initMonitor(ctx, opt = {}) {
       S.saved = null;
       S.finishing = false;
     },
+    free: () => {
+      snd.free = !!snd.n;
+      S.active = false;
+      S.phase = "";
+      S.saved = null;
+      S.finishing = false;
+    },
+    /* k32f: відпустити камеру, звук лишається */
     adopt: (sv) => {
       S.saved = sv;
       S.active = true;
@@ -612,6 +656,7 @@ function initMonitor(ctx, opt = {}) {
 export {
   EFIR_ZONE,
   FULL_ZONE,
+  MONFRAC,
   fitDist,
   initMonitor,
   order,

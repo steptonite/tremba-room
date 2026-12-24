@@ -92,7 +92,19 @@ function initPano({ THREE, qs, renderer, onReady, win = window, now = () => perf
     } catch (_) {
     }
   };
+  const drop = (t) => {
+    if (kr.use.includes(t)) {
+      if (!kr.bin.includes(t)) kr.bin.push(t);
+    } else t.dispose();
+  };
   const kr = {
+    use: [null, null],
+    bin: [],
+    sweep(a, b) {
+      kr.use[0] = a;
+      kr.use[1] = b;
+      if (kr.bin.length) for (const t of kr.bin.splice(0)) drop(t);
+    },
     tex: null,
     old: null,
     mix: 1,
@@ -112,17 +124,17 @@ function initPano({ THREE, qs, renderer, onReady, win = window, now = () => perf
       } catch (_) {
       }
       if (soft && kr.tex && kr.k > 0) {
-        if (kr.old && kr.mix < 0.5) kr.tex.dispose();
+        if (kr.old && kr.mix < 0.5) drop(kr.tex);
         else {
-          if (kr.old) kr.old.dispose();
+          if (kr.old) drop(kr.old);
           kr.old = kr.tex;
         }
         kr.mix = 0;
       } else {
-        if (kr.old) kr.old.dispose();
+        if (kr.old) drop(kr.old);
         kr.old = null;
         kr.mix = 1;
-        if (kr.tex) kr.tex.dispose();
+        if (kr.tex) drop(kr.tex);
       }
       kr.tex = tex;
       kr.sec = sec;
@@ -147,7 +159,7 @@ function initPano({ THREE, qs, renderer, onReady, win = window, now = () => perf
       if (kr.old) {
         kr.mix = Math.min(1, kr.mix + dt / 2e3);
         if (kr.mix === 1) {
-          kr.old.dispose();
+          drop(kr.old);
           kr.old = null;
         }
       }
@@ -163,10 +175,10 @@ function initPano({ THREE, qs, renderer, onReady, win = window, now = () => perf
       if (!((tg > 0.5 ? n.ok : d.ok || n.ok) || t - kr.since > BOOT)) return;
       kr.k = Math.max(0, kr.k - dt / FADE);
       if (!kr.k) {
-        kr.tex.dispose();
+        drop(kr.tex);
         kr.tex = null;
         if (kr.old) {
-          kr.old.dispose();
+          drop(kr.old);
           kr.old = null;
         }
       }

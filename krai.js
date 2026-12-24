@@ -4,7 +4,8 @@ const KRINZH = ["kit", "kyty", "borshch", "kosmos", "flaminho"];
 const PIC = ["./ny/krai/maidan.webp", "./ny/krai/maidan_den.webp", "./ny/krai/dvir.webp", "./ny/krai/sofia.webp", "./ny/krai/kit.webp", "./ny/krai/kyty.webp", "./ny/krai/borshch.webp", "./ny/krai/kosmos.webp", "./ny/krai/flaminho.webp", "./ny/krai/alpy.webp", "./ny/krai/svitanok.webp", "./ny/krai/zakhid.webp", "./ny/krai/shankhai.webp"];
 const A = (u, t) => '<a href="' + u + '" target="_blank" rel="noopener">' + t + "</a>", W = "https://commons.wikimedia.org/wiki/File:", CC = "https://creativecommons.org/licenses/";
 const CREDITS = "Фото (змінено: розгорнуто в панораму, день зроблено з нічного кадру): Майдан — " + A(W + "Happy_New_Year_Kyiv_2012.jpg", "Valerii Tkachenko") + ", " + A(CC + "by/2.0/", "CC BY 2.0") + ", і " + A(W + "%D0%9C%D0%B0%D0%B9%D0%B4%D0%B0%D0%BD_%D0%9D%D0%B5%D0%B7%D0%B0%D0%BB%D0%B5%D0%B6%D0%BD%D0%BE%D1%81%D1%82%D1%96%2C_%D0%9A%D0%B8%D1%97%D0%B2_-_panoramio_%281%29.jpg", "Maksym Kozlenko") + ", " + A(CC + "by-sa/3.0/", "CC BY-SA 3.0") + "; Софія — " + A(W + "80-391-9014_Kyiv_Sofia_2_RB_24.jpg", "Rbrechko") + ", " + A(CC + "by-sa/4.0/", "CC BY-SA 4.0") + "; двір — " + A(W + "20260215_Playground_in_Heavy_Snow_in_Kyiv,_Ukraine.jpg", "DanilWikiUser") + ", CC0";
-const DEF = "maidan", FOLLOW = (id) => id === "maidan", SYN = { "ялинка": DEF, "київ": DEF, "рідний": DEF };
+const DEF = "sofia", FOLLOW = (id) => id === "maidan", SYN = { "ялинка": DEF, "київ": DEF, "рідний": DEF };
+const VYDNI = KRAI.filter((r) => r[0] !== "maidan");
 const VER = "1", KEY = "sp_krai", FADE = 2e3, STEP = 60, MAXB = 6;
 const SOFT = 8;
 const FULL = [-180, 180, -90, 90];
@@ -220,9 +221,9 @@ function initKrai({ THREE, scene, renderer, splat, SplatEdit, SplatEditSdf, Spla
     toRidni();
     lightTo(back);
   };
-  const plain = (id) => lite && auto && FOLLOW(id);
+  const plain = (id) => lite && auto && (FOLLOW(id) || id === DEF);
   const load = async (id, my) => {
-    const f = FOLLOW(id), v = f ? variant() : "", swap = f && shown === id;
+    const f = FOLLOW(id), v = f ? variant() : "", swap = shown === id;
     if (v === null) return base();
     if (f) loading = v;
     try {
@@ -242,7 +243,7 @@ function initKrai({ THREE, scene, renderer, splat, SplatEdit, SplatEditSdf, Spla
           console.warn("krai: env", e.message);
         }
       }
-      if (!f && (!shown || FOLLOW(shown)) && prev === null) prev = window.__light && window.__light.state || "day";
+      if (!f && !auto && prev === null) prev = window.__light && window.__light.state || "day";
       PK.show(img, sectorOf(j.sector), yaw, swap);
       shown = id;
       shownV = f ? v : null;
@@ -250,7 +251,7 @@ function initKrai({ THREE, scene, renderer, splat, SplatEdit, SplatEditSdf, Spla
       const back = f ? prev : null;
       if (f) prev = null;
       save();
-      lightTo(f ? back : j.time);
+      lightTo(f ? back : auto ? null : j.time);
       fadeTo(plain(id) ? null : makeLayer(id, j));
       setEnv(next2);
     } catch (e) {
@@ -291,11 +292,11 @@ function initKrai({ THREE, scene, renderer, splat, SplatEdit, SplatEditSdf, Spla
   };
   const set = (id, opt = {}) => {
     if (!known(id)) return false;
-    const wasPlain = plain(shown), my = ++token;
+    const wasPlain = plain(shown), wasAuto = auto, my = ++token;
     want = id;
     loading = void 0;
     auto = !!opt.auto;
-    if (FOLLOW(id) && opt.keepLight) prev = null;
+    if (opt.keepLight && (FOLLOW(id) || opt.auto)) prev = null;
     save();
     if (!id) {
       const back = prev;
@@ -308,7 +309,7 @@ function initKrai({ THREE, scene, renderer, splat, SplatEdit, SplatEditSdf, Spla
       if (!opt.keepLight) lightTo(back);
       return true;
     }
-    if (id === shown && !(wasPlain && !auto)) {
+    if (id === shown && !(wasPlain && !auto) && !(wasAuto && !auto && id === DEF)) {
       ok = { want, auto };
       follow();
       return true;
@@ -330,8 +331,8 @@ function initKrai({ THREE, scene, renderer, splat, SplatEdit, SplatEditSdf, Spla
     const a = KRINZH.filter((id) => id !== want);
     return a[Math.floor(Math.random() * a.length)];
   };
-  const next = () => KRAI[(KRAI.findIndex((r) => r[0] === want) + 1) % KRAI.length][0];
-  const slova = () => KRAI.map((r) => r[2]).join(", ");
+  const next = () => VYDNI[(VYDNI.findIndex((r) => r[0] === want) + 1) % VYDNI.length][0];
+  const slova = () => VYDNI.map((r) => r[2]).join(", ");
   const hook = (login, text, tags, isMod) => {
     const m = String(text || "").toLowerCase().replace(/[ʼ’`´]/g, "'").replace(/\s+/g, " ").trim(), [cmd, ...rest] = m.split(" "), arg = rest.join(" ");
     const can = isMod || !!(tags && tags._test);
@@ -351,7 +352,11 @@ function initKrai({ THREE, scene, renderer, splat, SplatEdit, SplatEditSdf, Spla
       }
       return;
     }
-    const row = KRAI.find((r) => r[2] === arg || r[0] && r[0] === arg);
+    if (arg === "майдан" || arg === "maidan") {
+      toast("Майдан ще готується", false);
+      return;
+    }
+    const row = VYDNI.find((r) => r[2] === arg || r[0] && r[0] === arg);
     const id = arg === "далі" ? next() : arg === "крінж" ? krinzh() : row ? row[0] : Object.prototype.hasOwnProperty.call(SYN, arg) ? SYN[arg] : null;
     if (id === null) {
       toast("!краєвид " + slova() + ", крінж або далі", false);
@@ -369,7 +374,7 @@ function initKrai({ THREE, scene, renderer, splat, SplatEdit, SplatEditSdf, Spla
     follow();
     applyEnv();
   });
-  const tiles = () => KRAI.map(([id, name]) => [name, id, "./ny/krai/" + (id || "ridnyi") + "_mini.webp?v=" + VER]);
+  const tiles = () => VYDNI.map(([id, name]) => [name, id, "./ny/krai/" + (id || "ridnyi") + "_mini.webp?v=" + VER]);
   window.__krai = {
     set,
     setStrength,
@@ -396,6 +401,10 @@ function initKrai({ THREE, scene, renderer, splat, SplatEdit, SplatEditSdf, Spla
   if (bula) {
     saved.id = "";
     prev = null;
+  }
+  if (saved && saved.id === "maidan") {
+    saved.id = DEF;
+    saved.auto = true;
   }
   const url = qs.get("krai"), zUrl = url && known(url), zStore = !!saved && !saved.auto && known(saved.id);
   const first = zUrl ? url : zStore ? saved.id : DEF, typ = !zUrl && !zStore;

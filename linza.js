@@ -39,11 +39,20 @@ function initLinza(ctx) {
   let on = 0, kc = 0, tS = 0, tP = performance.now();
   const sample = () => {
     if (!scr) findScr();
-    on = 0;
-    if (!scr || !scr.visible || !scr.parent || scr.material.opacity < 0.02) return;
+    if (!scr || !scr.visible || !scr.parent || scr.material.opacity < 0.02) {
+      on = 0;
+      return;
+    }
+    if (busy || !window.createImageBitmap) return;
+    busy = true;
+    createImageBitmap(scr.material.map.image).then((bm) => wk.postMessage(bm, [bm])).catch(() => {
+      busy = false;
+      on = 0.7;
+    });
+  };
+  const apply = (d) => {
+    if (!scr) return;
     try {
-      g.drawImage(scr.material.map.image, 0, 0, 8, 5);
-      const d = g.getImageData(0, 0, 8, 5).data;
       let a = 0, b = 0, c = 0;
       for (let i = 0; i < d.length; i += 4) {
         a += d[i];
@@ -56,6 +65,12 @@ function initLinza(ctx) {
     } catch {
       on = 0.7 * scr.material.opacity;
     }
+  };
+  let busy = false;
+  const wk = new Worker(URL.createObjectURL(new Blob(["const g = new OffscreenCanvas(8, 5).getContext('2d', { willReadFrequently: true }); onmessage = (e) => { g.clearRect(0, 0, 8, 5); g.drawImage(e.data, 0, 0, 8, 5); e.data.close(); const d = g.getImageData(0, 0, 8, 5).data; postMessage(d.buffer, [d.buffer]); };"], { type: "text/javascript" })));
+  wk.onmessage = (e) => {
+    busy = false;
+    apply(new Uint8ClampedArray(e.data));
   };
   const DM = { day: 0.85, evening: 1, night: 1.1 };
   const tick = () => {

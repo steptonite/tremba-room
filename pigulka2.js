@@ -35,6 +35,7 @@ if (qs.get("lock") === "1") {
     return b;
   };
   const go = (scene) => {
+    if (scene === "efir2" === isEfir()) return;
     const u = new URL(location.href);
     u.searchParams.set("scene", scene);
     if (scene === "efir2") u.searchParams.set("efir", "1");
@@ -78,8 +79,17 @@ if (qs.get("lock") === "1") {
     };
     h("Камера");
     const CM = window.__camMode, L = CM && CM.list ? CM.list() : null;
+    const S = window.__camState ? window.__camState() : {}, locked = !!(S.stoit || S.misce), free = () => {
+      if (window.__camFree) window.__camFree();
+    };
+    if (locked) {
+      h((S.misce || "Камера") + " · камера стоїть");
+      add("Відпустити камеру", false, free, true);
+    }
     if (L) Object.keys(L).forEach((k) => {
-      if (+k && L[k]) add(L[k], String(CM.get()) === k, () => CM.set(+k), true);
+      if (+k && L[k]) add(L[k], !locked && String(CM.get()) === k, () => {
+        if ((window.__camPick ? window.__camPick(+k) : CM.set(+k)) !== false) window.__zber && window.__zber.val({ p: "cam" }, +k);
+      }, true);
     });
     else {
       const cur = camName();
@@ -95,8 +105,18 @@ if (qs.get("lock") === "1") {
       }
     });
     h("Політ і фокус");
-    add("Автополіт", html.classList.contains("auto"), () => click("bAuto"), true);
-    add("Фокус на чаті", !html.classList.contains("fcfree"), () => click("bFocus"), true);
+    add("Автополіт", !locked && html.classList.contains("auto"), () => {
+      if (locked) {
+        free();
+        if (!html.classList.contains("auto")) click("bAuto");
+      } else click("bAuto");
+    }, true);
+    add("Фокус на чаті", !locked && !html.classList.contains("fcfree"), () => {
+      if (locked) {
+        free();
+        if (html.classList.contains("fcfree")) click("bFocus");
+      } else click("bFocus");
+    }, true);
   };
   const lt = mk("bLight", "", "Освітлення", I.sun, () => {
     if (window.__light) {
@@ -153,7 +173,7 @@ if (qs.get("lock") === "1") {
       window.__pgStrip = st;
       ["pointerenter", "pointermove", "pointerdown"].forEach((t) => st.addEventListener(t, show, { passive: true }));
       const ps = document.createElement("style");
-      ps.textContent = "html.efir #efir{pointer-events:none!important}html.efir #efir button,html.efir #efir #efTb,html.efir #efir #efTb *,html.efir #efir #spW,html.efir #efir #spW *{pointer-events:auto}";
+      ps.textContent = "html.efir #efir{pointer-events:none!important}html.efir #efir button,html.efir #efir #efTb,html.efir #efir #efTb *,html.efir #efir #spW,html.efir #efir #spW *,html.efir #efir #stage,html.efir #efir #gl{pointer-events:auto}";
       document.head.appendChild(ps);
     }
   }

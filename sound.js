@@ -1,5 +1,5 @@
 const qs = new URLSearchParams(location.search);
-const OFF = qs.get("snd") === "0" || qs.get("snd") !== "1" && (() => {
+let OFF = qs.get("snd") === "0" || qs.get("snd") !== "1" && (() => {
   try {
     return localStorage.getItem("sp_snd") !== "1";
   } catch {
@@ -93,8 +93,22 @@ function allowed(name, e, now) {
   last.set(name, now);
   return true;
 }
+const chatOn = () => {
+  try {
+    return localStorage.getItem("sp_chsnd") === "1";
+  } catch {
+    return false;
+  }
+};
+window.__chatSnd = (on) => {
+  if (on !== void 0) try {
+    localStorage.setItem("sp_chsnd", on ? "1" : "0");
+  } catch {
+  }
+  return chatOn();
+};
 async function play(name, opt) {
-  if (OFF || sleeping()) return;
+  if (OFF || sleeping() || name === "msg" && !chatOn()) return;
   const e = EV[name];
   if (!e) return;
   const now = performance.now();
@@ -153,13 +167,28 @@ async function room(on) {
     s.stop(ctx.currentTime + 2.1);
   }
 }
+window.addEventListener("sndset", (e) => {
+  OFF = !e.detail;
+  if (OFF) {
+    if (ctx && ctx.state !== "closed") ctx.suspend().catch(() => {
+    });
+    return;
+  }
+  if (ctx && ctx.state !== "closed" && !sleeping()) ctx.resume().catch(() => {
+  });
+  if (!started) kick();
+  else {
+    init();
+    room(true);
+  }
+});
 function kick() {
   if (started || OFF) return;
   started = true;
   init();
   room(true);
 }
-if (!OFF) {
+{
   ["pointerdown", "keydown"].forEach((ev) => window.addEventListener(ev, () => {
     kick();
     if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {
@@ -167,7 +196,9 @@ if (!OFF) {
   }, { once: false, passive: true }));
   setTimeout(kick, 1500);
 }
-const snd = { play, room, enabled: !OFF, state: () => ({ off: OFF, vol, ctx: ctx && ctx.state, avail: avail && [...avail], loaded: [...bufs.keys()] }) };
+const snd = { play, room, get enabled() {
+  return !OFF;
+}, state: () => ({ off: OFF, vol, ctx: ctx && ctx.state, avail: avail && [...avail], loaded: [...bufs.keys()] }) };
 var stdin_default = snd;
 export {
   stdin_default as default,

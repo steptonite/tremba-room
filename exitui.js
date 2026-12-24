@@ -148,7 +148,17 @@ function initExitUi({ qs, OBS, html }) {
       showUi();
       return;
     }
-    if (inMode()) location.href = home();
+    const a = document.getElementById("spAsk");
+    if (a) {
+      a.remove();
+      return;
+    }
+    const q = new URLSearchParams(location.search);
+    if (!["pokaz", "demo", "dir", "gift", "gifttest", "sim", "edit", "move", "startsim", "eyes", "cine"].some((k) => q.has(k))) return;
+    const go = () => {
+      location.href = home();
+    };
+    if (window.__askReload) window.__askReload("Вийти зі спеціального режиму в звичайну кімнату?", go);
   });
 }
 export {

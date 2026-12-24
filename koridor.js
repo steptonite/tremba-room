@@ -103,7 +103,7 @@ async function initKoridor(ctx) {
       };
       m.customProgramCacheKey = () => "kor_d3";
     }
-    const bd = new THREE.Mesh(new THREE.BoxGeometry(E.h[0] * 2, E.h[1] * 2, E.h[2] * 2), new THREE.MeshBasicMaterial({ color: 526346, side: THREE.BackSide, toneMapped: false, fog: false }));
+    const bd = new THREE.Mesh(new THREE.BoxGeometry(E.h[0] * 2, E.h[1] * 2, E.h[2] * 2), new THREE.MeshBasicMaterial({ color: 0, side: THREE.BackSide, toneMapped: false, fog: false }));
     bd.position.set(...E.c);
     bd.quaternion.copy(q);
     bd.renderOrder = -6;
@@ -228,6 +228,7 @@ async function initKoridor(ctx) {
   scene.add(root);
   const mesh = root;
   let ed = null;
+  const zadK = [];
   try {
     ed = new SplatEdit({ rgbaBlendMode: SplatEditRgbaBlendMode.MULTIPLY, softEdge: 0.08, sdfSmooth: 0, invert: false });
     const s = new SplatEditSdf({ type: SplatEditSdfType.BOX, radius: 0, opacity: 0, color: new THREE.Color(1, 1, 1) });
@@ -266,6 +267,21 @@ async function initKoridor(ctx) {
     if (qs && qs.get("kor_edit") === "0") {
     } else if (qs && qs.get("kor_scene") === "1") scene.add(ed);
     else (splat || scene).add(ed);
+    const zad = zadK;
+    if (ed && SJ && SJ.edits && SJ.edits.length && !(qs && qs.get("kor_zad") === "0")) {
+      const E = SJ.edits[0], yaw = 2 * Math.atan2(E.q[1], E.q[3]), cs = Math.cos(yaw), sn = Math.sin(yaw);
+      const wc = E.c[0] * cs - E.c[2] * sn, vc = E.c[0] * sn + E.c[2] * cs, face = wc + E.h[0], FAR = -45;
+      const box = (w1, v, hv, y0, y1) => {
+        const w = (FAR + w1) / 2, b = new SplatEditSdf({ type: SplatEditSdfType.BOX, radius: 0, opacity: 0, color: new THREE.Color(1, 1, 1) });
+        b.position.set(w * cs + v * sn, (y0 + y1) / 2, -w * sn + v * cs);
+        b.scale.set((w1 - FAR) / 2, (y1 - y0) / 2, hv);
+        b.quaternion.set(...E.q);
+        ed.add(b);
+        zad.push(b);
+      };
+      box(face - 0.54, vc, 14, -18, 18);
+      box(face, vc, E.h[2], -12, -9);
+    }
   } catch (e) {
     console.warn("koridor edit", e);
   }
@@ -283,7 +299,7 @@ async function initKoridor(ctx) {
     requestAnimationFrame(tick);
   };
   tick();
-  window.__koridor = { mesh, edit: ed, corners: [[DX, Y0, Z0], [DX, Y0, Z1], [DX, Y1, Z1], [DX, Y1, Z0]], len: LEN };
+  window.__koridor = { zad: zadK, mesh, edit: ed, corners: [[DX, Y0, Z0], [DX, Y0, Z1], [DX, Y1, Z1], [DX, Y1, Z0]], len: LEN };
 }
 export {
   initKoridor

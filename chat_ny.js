@@ -110,7 +110,7 @@ function initChatNy(ctx) {
     lastCam = t;
     camPlay(best);
   };
-  const camPlay = (best) => {
+  const camPlay = (best, still) => {
     try {
       if (/^m[1-6]$/.test(best)) {
         const M2 = window.__camMode;
@@ -128,6 +128,7 @@ function initChatNy(ctx) {
       }
       const M = window.__camMode;
       if (M && M.soft && M.soft()) M.set(1, { silent: true });
+      if (still && window.__kamStop && window.__kamStop.misce && window.__kamStop.misce(best)) return;
       window.__polit && window.__polit.play(best, { force: true });
     } catch {
     }
@@ -141,7 +142,7 @@ function initChatNy(ctx) {
     camVotes.set(nick, name);
     if (!camTimer) camTimer = setTimeout(camGo, 1e4);
   };
-  const CAMS = { диван: "dyvan", стіл: "stil", стол: "stil", стелаж: "stelazh", двері: "dveri", екран: "ekran", кімната: "kimnata", комната: "kimnata", нейтан: "m3", пес: "m3", очима: "m4", "очима нейтана": "m4" };
+  const CAMS = { диван: "dyvan", стіл: "stil", стол: "stil", стелаж: "stelazh", двері: "dveri", екран: "ekran", проєктор: "ekran", проектор: "ekran", кімната: "kimnata", комната: "kimnata", нейтан: "m3", пес: "m3", очима: "m4", "очима нейтана": "m4" };
   const REZH = { "1": 1, вільно: 1, "2": 2, обліт: 2, "3": 3, нейтан: 3, "4": 4, очима: 4, "5": 5, плавний: 5, плавно: 5, "6": 6, загальний: 6, "7": 7, оберт: 7, навколо: 7, "орбіта": 7, "360": 7 };
   const handle = (login, text, tags, isMod) => {
     const nick = String(login || "?"), msg = norm(text);
@@ -181,7 +182,7 @@ function initChatNy(ctx) {
       rec("!кам " + arg, nick, !!ok, kam.dir + " " + kam.val);
       return;
     }
-    if ((cmd === "!сніг" || cmd === "!снег") && /^(назавжди|навсегда|forever|[0-3]|рівень [0-3]|уровень [0-3]|авто|auto)$/.test(arg)) return;
+    if ((cmd === "!сніг" || cmd === "!снег") && /^(назавжди|навсегда|forever|[0-9]|[1-9][0-9]|100|рівень [0-3]|уровень [0-3]|авто|auto)$/.test(arg)) return;
     if (cmd === "!нейтан" && /^(диван|крісло|кресло|стрибай|прыгай)$/.test(arg)) return;
     if ((cmd === "!сніг" || cmd === "!снег") && /^(вікно|окно|зверху|сверху)$/.test(arg)) return;
     if (cmd === "!сніг" || cmd === "!снег") {
@@ -257,7 +258,7 @@ function initChatNy(ctx) {
         return;
       }
       clearTimeout(camPlay.back);
-      M.set(n, { chat: true });
+      if (M.set(n, { chat: true }) !== false) window.__zber && window.__zber.val({ p: "cam" }, n);
       rec(cmd + " " + arg, nick, true, "режим " + n);
       return;
     }
@@ -275,7 +276,7 @@ function initChatNy(ctx) {
         rec(cmd, nick, false, "лише модератор");
         return;
       }
-      {
+      if (!(tags && tags._test)) {
         const nw = T();
         if (nw - (camPlay.lastMod || -1e9) < 2e3) {
           rec(cmd, nick, false, "дубль <2 с");
@@ -283,7 +284,7 @@ function initChatNy(ctx) {
         }
         camPlay.lastMod = nw;
       }
-      camPlay(name);
+      camPlay(name, cmd === "!камера");
       rec(cmd + (arg ? " " + arg : ""), nick, true, "модер: одразу " + name);
       return;
     }

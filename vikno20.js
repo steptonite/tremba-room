@@ -1,4 +1,4 @@
-import { initPano } from "./pano20.js?v=2312_krai2";
+import { initPano } from "./pano20.js?v=2312_k32f";
 async function initVikno20(ctx) {
   const { scene, THREE, qs } = ctx;
   let J;
@@ -40,6 +40,7 @@ async function initVikno20(ctx) {
   const glMat = new THREE.ShaderMaterial({
     uniforms: { uK: { value: 1 }, uT: { value: 0 }, uSnow: { value: 0 }, uFrost: { value: 0 } },
     transparent: true,
+    premultipliedAlpha: true,
     depthWrite: false,
     side: THREE.DoubleSide,
     toneMapped: false,
@@ -61,7 +62,7 @@ async function initVikno20(ctx) {
         float a = 0.008 + 0.05 * f + 0.08 * streak + 0.01 * nz + ice * 0.8 + film; /* svitlo19.12: без туману; тонкий відблиск, іній і сніг по краях і низу лише за снігу */
         vec2 g = vUv * vec2(26.0, 30.0); vec2 cl = floor(g); float hh = h21(cl), on = step(h21(cl + 7.0), uSnow * 0.35); float age = fract(uT * 0.008 * (0.4 + uSnow) + hh);
         float life = on * smoothstep(0.0, 0.03, age) * (1.0 - smoothstep(0.35, 1.0, age)); float fl = life * smoothstep(0.24, 0.08, length(fract(g) - 0.3 - 0.4 * h21(cl + 3.0))); /* сніжинки налипли на скло й повільно тануть */
-        a += fl * 0.7; vec3 col = mix(vec3(0.86, 0.93, 1.0), mix(vec3(0.80, 0.87, 0.95), vec3(0.98, 1.0, 1.0), cry), clamp(frost + fl, 0.0, 1.0)) * uK * uK; gl_FragColor = vec4(col, min(a, 0.95) * mix(0.18 + 0.32 * k, 1.0, uK)); }`
+        a += fl * 0.7; vec3 col = mix(vec3(0.86, 0.93, 1.0), mix(vec3(0.80, 0.87, 0.95), vec3(0.98, 1.0, 1.0), cry), clamp(frost + fl, 0.0, 1.0)) * uK * uK; float al = min(a, 0.95) * mix(0.18 + 0.32 * k, 1.0, uK); vec3 P = col * al; /* k32f snih3: колір уже помножений на прозорість; де сніг чи іній і темно, прикриття неба не більше за доданий колір, тож піксель не темніший за небо */ float sn = smoothstep(0.0, 0.01, ice + film + fl) * clamp((1.0 - uK) / 0.15, 0.0, 1.0); gl_FragColor = vec4(P, mix(al, min(al, min(P.r, min(P.g, P.b))), sn)); }`
     /* svitlo19.12: вночі скло не молочне (колір ×uK², прозоріше) */
   });
   const matGl = glMat;
@@ -1257,6 +1258,7 @@ async function initVikno20(ctx) {
       } else U.mapK.value = PN.d.tex;
       U.uKrMix.value = K.old ? K.mix : 1;
       U.mapK2.value = K.old || PN.d.tex;
+      if (K.sweep) K.sweep(U.mapK.value, U.mapK2.value);
     }
     nk += (e - nk) * 0.15;
     if (!splatRef) {

@@ -1,4 +1,4 @@
-import { camTarget, camFree, camOut } from "./kamera.js?v=2212_k32e5";
+import { camTarget, camFree, camOut } from "./kamera.js?v=2312_k32f";
 const STEP_M = 0.25;
 const MAX_ACTS = 8, MAX_STEPS = 20, MAX_PAUSE = 10, DEG = 15, COOL = 1e3, SPEED = 2, KEY = "sp_kam";
 const D2R = Math.PI / 180, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -15,7 +15,7 @@ const DIRS = words({
   right: "вправо право направо праворуч right",
   raise: "вище выше higher",
   lower: "нижче ниже lower",
-  up: "вгору угору вверх up",
+  up: "вгору угору вверх догори up",
   down: "вниз донизу down",
   in: "ближче ближе closer in",
   out: "далі дальше out far"
@@ -31,7 +31,7 @@ const MARK = words({
   stop: "стоп stop",
   go: "пуск go resume"
 });
-const PLACES = new Set("диван стіл стол стелаж двері екран кімната комната".split(" "));
+const PLACES = new Set("диван стіл стол стелаж двері екран проєктор проектор кімната комната".split(" "));
 const NAME = { fwd: "вперед", back: "назад", left: "вліво", right: "вправо", raise: "вище", lower: "нижче", up: "вгору", down: "вниз", in: "ближче", out: "далі" };
 const pl = (n) => n % 10 === 1 && n % 100 !== 11 ? "крок" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "кроки" : "кроків";
 function clean(text) {
@@ -74,11 +74,11 @@ function action(part, cmd) {
     return { a: "turn", dir, n: Math.min(90, num === null ? DEG : num) };
   }
   if ((dir === "in" || dir === "out") && !m.step) return { a: "zoom", dir, n: num === null ? 0.5 : Math.min(30, num) / 10 };
-  if (turnable && !m.step && (dir === "up" || dir === "down" || cmd === "kam")) return { a: "turn", dir, n: Math.min(90, num === null ? DEG : num) };
-  const n = num === null ? 1 : num, d = m.step && dir === "up" ? "raise" : m.step && dir === "down" ? "lower" : dir;
+  if (turnable && !m.step && (cmd === "kam" || cmd === "cam" && (dir === "up" || dir === "down"))) return { a: "turn", dir, n: Math.min(90, num === null ? DEG : num) };
+  const n = num === null ? 1 : num, d = dir === "up" ? "raise" : dir === "down" ? "lower" : dir;
   return { a: "step", dir: d, n: Math.min(MAX_STEPS, n), cut: n > MAX_STEPS ? NAME[d] + ": не більше " + MAX_STEPS + " кроків за раз" : "" };
 }
-function parseKamChain(text) {
+function parseKamChain(text, asCam) {
   const s = clean(text);
   if (s[0] !== "!") return null;
   const sp = s.indexOf(" "), cmd = sp < 0 ? s : s.slice(0, sp), arg = sp < 0 ? "" : s.slice(sp + 1);
@@ -94,7 +94,7 @@ function parseKamChain(text) {
     if (arg === "стоп") return { t: "stop" };
     if (arg === "пуск") return { t: "go" };
     if (PLACES.has(arg)) return { t: "place" };
-    const q = arg ? parseKamChain("!крок " + arg) : null;
+    const q = arg ? parseKamChain("!крок " + arg, true) : null;
     return q && q.t === "moves" ? q : null;
   }
   const kind = cmd === "!кам" || cmd === "!cam" ? "kam" : cmd === "!крок" || cmd === "!рух" || cmd === "!step" || cmd === "!шаг" ? "step" : null;
@@ -106,7 +106,7 @@ function parseKamChain(text) {
   if (!arg) return { t: "err", msg: "напиши куди: !крок вперед 5, вправо 5" };
   const parts = arg.split(/\s*[,;]+\s*|\s+(?:потім|потом|і|и|then|and)\s+/).filter(Boolean), acts = [], notes = [];
   for (const p of parts) {
-    const a = action(p, kind);
+    const a = action(p, asCam ? "cam" : kind);
     if (!a) return { t: "err", msg: "не зрозумів «" + p.slice(0, 40) + "»" };
     acts.push(a);
   }
@@ -133,7 +133,8 @@ function initKamStop(ctx, opt = {}) {
   const freeAt = (x, z, l) => P() && P().freeAt ? P().freeAt(x, z, l) : 9;
   let held = false, saved = null, alive = false, lastMsg = -1e9, pend = null, pendT = 0;
   const c = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }, v = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }, out = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
-  let tgt = null, brake = 0, queue = [], next = null, pause = 0, monWait = 0, idle = 0, stuck = 0;
+  let hand = false, told = "", handAt = 0;
+  let blk = "", tgt = null, brake = 0, queue = [], next = null, pause = 0, monWait = 0, idle = 0, stuck = 0;
   const copy = (d, s) => {
     d.x = s.x;
     d.y = s.y;
@@ -148,7 +149,7 @@ function initKamStop(ctx, opt = {}) {
   const store = () => {
     try {
       if (!held && !alive) localStorage.removeItem(KEY);
-      else localStorage.setItem(KEY, JSON.stringify({ on: held, alive, pose: held ? copy({}, tgt || c) : null }));
+      else localStorage.setItem(KEY, JSON.stringify({ on: held, alive, pose: held ? copy({}, hand ? c : fl ? fl.to : tgt || c) : null }));
     } catch (e) {
     }
   };
@@ -170,17 +171,81 @@ function initKamStop(ctx, opt = {}) {
     const d = a.dir === "fwd" ? [-sy, 0, -cy] : a.dir === "back" ? [sy, 0, cy] : a.dir === "left" ? [-cy, 0, sy] : a.dir === "right" ? [cy, 0, -sy] : [0, a.dir === "raise" ? 1 : -1, 0];
     const len = a.n * STEP_M, N = Math.round(len / 0.05);
     let done = 0;
-    const was = free(base);
+    let was = free(base);
+    const lo = s ? Math.min(base.y, s.heightAt(base.x, base.z) + 0.05 * w) : 0, up = d[1] > 0;
+    const room = (p) => {
+      if (!s) return true;
+      if (!s.hasFloor(p.x, p.z)) return false;
+      const top = s.roofAt(p.x, p.z) - 0.05 * w;
+      return p.y > lo - 1e-6 && p.y < (up ? top : Math.max(base.y, top)) + 1e-6;
+    };
     for (let i = 1; i <= N; i++) {
       const k = i * 0.05 * w, p = { x: base.x + d[0] * k, y: base.y + d[1] * k, z: base.z + d[2] * k, yaw: base.yaw, pitch: base.pitch };
-      if (was ? !free(p) : i === N && !free(p)) break;
-      if (was || i === N) {
-        copy(t, p);
-        done = i * 0.05;
+      if (was ? !free(p) : !room(p)) break;
+      if (!was && free(p)) was = true;
+      copy(t, p);
+      done = i * 0.05;
+    }
+    if (done < len - 0.01) toast(blk = NAME[a.dir] + ": " + Math.floor(done / STEP_M + 1e-6) + " з " + a.n + (d[1] > 0 ? ", далі стеля" : d[1] < 0 ? ", далі підлога чи меблі" : ", далі стіна чи меблі"), false);
+    return t;
+  }
+  let fl = null;
+  function placePose(name) {
+    const s = SF(), p = P();
+    if (!s || !p || !p.stopOf) return null;
+    const w = s.wpm, q = p.stopOf(name);
+    if (!q) return null;
+    let x = q.p[0], z = q.p[1], y = s.floorY + q.e * w, l = [q.l[0], s.floorY + q.l[1] * w, q.l[2]];
+    const sc = name === "ekran" && W.__app && W.__app.scr && W.__app.scr(), cam = W.__app && W.__app.camera;
+    if (sc && cam) {
+      const t = Math.tan(cam.fov * Math.PI / 360), f = qs.get("efir") === "1" ? 0.42 : 0.74;
+      const d = Math.max(sc.H / 2 / (t * f), sc.W / 2 / (t * cam.aspect * f)), h = Math.hypot(sc.n.x, sc.n.z) || 1;
+      l = [sc.c.x, sc.c.y, sc.c.z];
+      y = sc.c.y;
+      for (let k = d; k > 0.3 * w; k -= 0.05 * w) {
+        x = sc.c.x + sc.n.x / h * k;
+        z = sc.c.z + sc.n.z / h * k;
+        if (free({ x, y, z })) break;
       }
     }
-    if (done < len - 0.01) toast(NAME[a.dir] + ": " + Math.floor(done / STEP_M + 1e-6) + " з " + a.n + (d[1] > 0 ? ", далі стеля" : d[1] < 0 ? ", далі підлога чи меблі" : ", далі стіна чи меблі"), false);
-    return t;
+    if (p.freeAt && p.freeAt(x, z, 0.3) < 0.3) {
+      let best = null;
+      for (let r = 0.25; r <= 3 && !best; r += 0.25) for (let k = 0; k < 16 && !best; k++) {
+        const a = x + Math.cos(k * 0.3927) * r, b = z + Math.sin(k * 0.3927) * r;
+        if (p.freeAt(a, b, 0.3) >= 0.3) best = [a, b];
+      }
+      if (best) {
+        x = best[0];
+        z = best[1];
+      }
+    }
+    const hd = Math.hypot(l[0] - x, l[2] - z) || 1e-3;
+    return { x, y, z, yaw: Math.atan2(-(l[0] - x), -(l[2] - z)), pitch: Math.max(-25 * D2R, Math.min(20 * D2R, Math.atan2(l[1] - y, hd))) };
+  }
+  function misce(name) {
+    const to = placePose(name);
+    if (!to) return false;
+    if (!held) lock({});
+    hand = false;
+    queue = [];
+    next = null;
+    pause = 0;
+    monWait = 0;
+    brake = 0;
+    if (A.cur() !== walker) install(false);
+    const from = copy({}, c), s = SF(), w = s.wpm, d = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+    let lift = 0;
+    for (let u = 0.1; u < 0.95; u += 0.05) {
+      const x = from.x + (to.x - from.x) * u, z = from.z + (to.z - from.z) * u;
+      if (!s.hasFloor(x, z)) continue;
+      const e = s.heightAt(x, z) + 0.25 * w - (from.y + (to.y - from.y) * u);
+      if (e > 0) lift = Math.max(lift, e / Math.sin(Math.PI * u));
+    }
+    tgt = null;
+    zero();
+    fl = { from, to, t: 0, T: Math.max(1.6, Math.min(4, 0.9 + d / (1.8 * w))), lift: Math.min(lift, 1.5 * w) };
+    store();
+    return true;
   }
   const walker = {
     polit: true,
@@ -188,10 +253,26 @@ function initKamStop(ctx, opt = {}) {
     roll: 0,
     human: true,
     kamLock: true,
-    sticky: () => held,
+    sticky: () => held && !hand,
     step(dt) {
       if (!(dt > 0)) return copy(out, c);
       const s = SF(), w = s && s.wpm || 5.884;
+      if (fl && (queue.length || tgt)) fl = null;
+      if (fl) {
+        fl.t += dt;
+        const r = Math.min(1, fl.t / fl.T), u = r * r * (3 - 2 * r), a = fl.from, b = fl.to;
+        c.x = a.x + (b.x - a.x) * u;
+        c.y = a.y + (b.y - a.y) * u + fl.lift * Math.sin(Math.PI * u);
+        c.z = a.z + (b.z - a.z) * u;
+        c.yaw = a.yaw + wrap(b.yaw - a.yaw) * u;
+        c.pitch = a.pitch + (b.pitch - a.pitch) * u;
+        if (r >= 1) {
+          fl = null;
+          store();
+        }
+        idle = 0;
+        return copy(out, c);
+      }
       if (brake > 0) {
         brake -= dt;
         const k2 = Math.exp(-dt / 0.15), o = copy({}, c);
@@ -303,6 +384,7 @@ function initKamStop(ctx, opt = {}) {
       if (Math.hypot(v.x, v.y, v.z) > 1e-3 || Math.abs(v.yaw) + Math.abs(v.pitch) > 1e-4) brake = 0.6;
     }
     if (q.x !== p.x || q.z !== p.z) tgt = copy({}, q);
+    hand = false;
     A.run(walker);
   };
   function start() {
@@ -384,6 +466,7 @@ function initKamStop(ctx, opt = {}) {
     queue = [];
     monWait = 0;
     pause = 0;
+    fl = null;
     const mon = MON();
     if (mon && mon.holding() && !held) {
       const s = mon.saved();
@@ -398,11 +481,13 @@ function initKamStop(ctx, opt = {}) {
         mon.drop();
         A.stop();
       }
+      store();
       return true;
     }
     if (!held) return false;
     const sv2 = saved;
     held = false;
+    hand = false;
     saved = null;
     tgt = next = null;
     brake = 0;
@@ -433,7 +518,8 @@ function initKamStop(ctx, opt = {}) {
   function run(p) {
     const m = M();
     if (!SF() || !A) return toast("Камера ще вантажиться", false);
-    const moving = held && A.cur() === walker && (tgt || next);
+    blk = "";
+    const moving = held && !hand && A.cur() === walker && (tgt || next);
     const base = moving ? copy({}, tgt || c) : null;
     lock();
     if (m && m.get() > 1) m.set(1, { silent: true });
@@ -458,6 +544,11 @@ function initKamStop(ctx, opt = {}) {
       store();
     }
     const msg = p.acts.map(say).join(" → ");
+    if (blk) {
+      const more = p.acts.slice(1).map(say).concat(p.notes);
+      if (more.length) toast(blk + " → " + more.join("; "), false);
+      return;
+    }
     toast(p.notes.length ? msg + " (" + p.notes.join("; ") + ")" : msg, !p.notes.length);
   }
   function hook(login, text, tags, isMod) {
@@ -481,6 +572,7 @@ function initKamStop(ctx, opt = {}) {
         return;
       }
       if (p.t === "stop") {
+        fl = null;
         if (held) {
           queue = [];
           monWait = 0;
@@ -526,6 +618,17 @@ function initKamStop(ctx, opt = {}) {
   }
   (W.__chatHooks = W.__chatHooks || []).unshift(hook);
   function frame() {
+    if (hand) {
+      const p = A.pose();
+      if (["x", "y", "z", "yaw", "pitch"].some((k) => Math.abs(p[k] - c[k]) > 1e-4)) {
+        copy(c, p);
+        handAt = performance.now();
+      } else if (handAt && performance.now() - handAt > 400) {
+        handAt = 0;
+        store();
+      }
+    }
+    emit();
     if (monWait) {
       const s = MON().state();
       if (!s.active) {
@@ -541,11 +644,35 @@ function initKamStop(ctx, opt = {}) {
       }
       return;
     }
-    if (held && !A.cur()) install(false);
+    if (held && !hand && !A.cur()) install(false);
   }
-  if (!OBS && typeof addEventListener === "function") {
+  if ((!OBS || qs.get("efir") === "1") && typeof addEventListener === "function") {
     const take = () => {
-      if (holding()) release({ noRestore: true });
+      if (!holding()) return;
+      queue = [];
+      monWait = 0;
+      pause = 0;
+      next = null;
+      tgt = null;
+      brake = 0;
+      fl = null;
+      drop();
+      const mon = MON();
+      if (mon && monLocked()) {
+        const s = mon.saved();
+        if (!held) {
+          saved = (s && s.lock ? s.prior : s) || null;
+          held = true;
+        }
+        hand = true;
+        (mon.free || mon.drop)();
+      }
+      hand = true;
+      if (A.cur()) A.stop();
+      copy(c, A.pose());
+      zero();
+      store();
+      emit();
     };
     const onStage = (e) => {
       const t = e.target;
@@ -560,6 +687,9 @@ function initKamStop(ctx, opt = {}) {
     addEventListener("dblclick", (e) => {
       if (onStage(e)) take();
     }, true);
+    addEventListener("mousemove", (e) => {
+      if (document.pointerLockElement && (e.movementX || e.movementY)) take();
+    }, { capture: true, passive: true });
     let dx = null, dy = 0;
     addEventListener("pointerdown", (e) => {
       dx = onStage(e) ? e.clientX : null;
@@ -575,8 +705,32 @@ function initKamStop(ctx, opt = {}) {
       }
     }, { capture: true, passive: true });
     addEventListener("click", (e) => {
-      if (e.target && e.target.closest && e.target.closest("#bD1,#bD2,#bD3,#bD4")) take();
+      if (e.target && e.target.closest && e.target.closest("#bD1,#bD2,#bD3,#bD4") && holding()) release({ noRestore: true });
     }, true);
+  }
+  function state() {
+    const mon = MON(), ms = mon && monLocked() ? mon.state() : null, stoit = holding();
+    let auto = false, fokus = false;
+    try {
+      if (!stoit) {
+        const p = P(), m = M(), er = W.__efirER;
+        auto = !!((p && p.state && p.state() || {}).auto || m && m.soft && m.soft() && m.get() > 1 || er && er.run && er.run() || document.documentElement.classList.contains("auto"));
+        const f = document.getElementById("focussel");
+        fokus = !!(f && f.value === "chat");
+      }
+    } catch (e) {
+    }
+    const misce2 = ms && ms.n && (ms.phase === "fly" || ms.phase === "hold") ? "Монітор " + ms.n : held ? "Своє місце" : null;
+    return { stoit, misce: misce2, auto, fokus, held, holding: stoit, alive, moving: held && !!(tgt || next || queue.length || brake > 0), queue: queue.length };
+  }
+  function emit() {
+    const s = state(), k = s.stoit + "|" + s.misce + "|" + s.auto + "|" + s.fokus;
+    if (k === told) return;
+    told = k;
+    try {
+      W.dispatchEvent(new CustomEvent("kamstan", { detail: s }));
+    } catch (e) {
+    }
   }
   const api = W.__kamStop = {
     frame,
@@ -584,6 +738,7 @@ function initKamStop(ctx, opt = {}) {
     release,
     holding,
     on: holding,
+    misce,
     set(on, o = {}) {
       if (on) {
         if (!held) lock(o);
@@ -596,13 +751,19 @@ function initKamStop(ctx, opt = {}) {
     },
     held: () => held,
     saved: () => saved,
-    pose: () => copy({}, held ? tgt || c : A.pose()),
+    pose: () => copy({}, held && !hand ? tgt || c : A.pose()),
     yield() {
+      const was = held ? { on: true, alive, pose: copy({}, hand ? c : tgt || c) } : null;
       held = false;
+      hand = false;
       saved = null;
       tgt = next = null;
       brake = 0;
       store();
+      if (was) try {
+        localStorage.setItem(KEY, JSON.stringify(was));
+      } catch (e) {
+      }
     },
     alive: (on) => {
       if (on !== void 0) {
@@ -612,7 +773,7 @@ function initKamStop(ctx, opt = {}) {
       }
       return alive;
     },
-    state: () => ({ held, holding: holding(), alive, moving: held && !!(tgt || next || queue.length || brake > 0), queue: queue.length })
+    state
   };
   let sv = null;
   try {

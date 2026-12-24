@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { snd } from "./sound.js?v=2312_son1";
+import { snd } from "./sound.js?v=2312_k32f";
 import { GPU, gate as START, initStart, warnSlow } from "./start.js?v=0d";
 import { initHud } from "./hud.js?v=2112c";
 initStart();
@@ -17,6 +17,7 @@ if (qs.get("pokaz") === "1") {
 }
 qs.delete("demo");
 const OBS = qs.get("obs") === "1";
+const EFOBS = OBS && qs.get("efir") === "1";
 const GPUAUTO = !qs.has("q") && GPU.mode !== "auto" || GPU.mode === "auto" && !qs.has("q") && !["obs", "pose", "cam", "test", "gifttest", "dir"].some((k) => qs.has(k)) && qs.get("obs") !== "1" && qs.get("gift") !== "1" && qs.get("sim") !== "1" && qs.get("nointro") !== "1";
 const SPLQ = /^[\w.-]{1,80}\.(splat|ply|spz|ksplat)$/i.exec(qs.get("splat") || "");
 const TQ = (() => {
@@ -263,7 +264,18 @@ async function fetchProgress(url, onp) {
   }
   return out;
 }
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: /[?&]ek_live=1/.test(location.search), powerPreference: "high-performance", preserveDrawingBuffer: false });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: /[?&]ek_live=1/.test(location.search), powerPreference: window.__gpuPref = (() => {
+  try {
+    return localStorage.getItem("sp_gpu") === "low-power" ? "low-power" : "high-performance";
+  } catch (_) {
+    return "high-performance";
+  }
+})(), preserveDrawingBuffer: false });
+try {
+  const g2 = renderer.getContext(), e = g2.getExtension("WEBGL_debug_renderer_info");
+  window.__gpuNow = String(g2.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g2.RENDERER) || "");
+} catch (_) {
+}
 renderer.setClearColor(1182731, 1);
 if (GPU.sw && GPU.mode !== "high") {
   const sw = () => {
@@ -305,7 +317,7 @@ const spark = new SparkRenderer({ renderer, minSortIntervalMs: OBS ? GPUAUTO ? G
 {
   const _ds = spark.driveSort.bind(spark);
   {
-    const GC = qs.has("gencut") ? +qs.get("gencut") : qs.get("efir") === "1" ? 5 : 0, GA = Math.cos((+qs.get("gena") || 1.5) * Math.PI / 180);
+    const GC = qs.has("gencut") ? +qs.get("gencut") : TELQ && qs.get("efir") !== "1" ? 0 : 5, GA = Math.cos((+qs.get("gena") || 1.5) * Math.PI / 180);
     if (GC > 0) {
       const _ui = spark.updateInternal.bind(spark);
       let lp = null, ld = null, lt = 0;
@@ -359,12 +371,14 @@ if (qs.get("pano") === "1" || qs.get("pano") === "clean") {
 let meta = null, splat = null;
 let vfovDir = 61.1;
 let baseVfov = 61;
+let userVfov = null;
 window.__setFov = (v) => {
-  baseVfov = +v;
+  userVfov = +v || null;
+  if (userVfov) baseVfov = userVfov;
 };
 const CAM_LIMITS = {
-  pitchMin: (AT1 && !OBS ? -85 : -25) * Math.PI / 180,
-  pitchMax: (AT1 && !OBS ? 85 : 20) * Math.PI / 180,
+  pitchMin: (AT1 && (!OBS || EFOBS) ? -85 : -25) * Math.PI / 180,
+  pitchMax: (AT1 && (!OBS || EFOBS) ? 85 : 20) * Math.PI / 180,
   /* kamera2213: у ручному польоті погляд вільний */
   neyEye: 1.3,
   neyFov: -15,
@@ -485,7 +499,7 @@ async function loadBox() {
         }
       }
     }
-    if (!OBS && qs.get("tether") !== "1" && (AT1 || SHELL_ON || qs.get("free") === "1")) FREE = true;
+    if ((!OBS || EFOBS) && qs.get("tether") !== "1" && (AT1 || SHELL_ON || qs.get("free") === "1")) FREE = true;
     if (qs.has("razm")) FREE = true;
     const m = BOX_M * wpm;
     BOX = { O, e1, e2, lo: lo.map((x) => x + m), hi: hi.map((x) => x - m) };
@@ -607,7 +621,21 @@ const smooth = (a, w) => a.map((_, i) => {
   }
   return s / k;
 });
+const INTRO_K = {
+  wide: { p: [[-2.5, 2.36, -12], [-0.05, 0.71, -7.6]], yaw: [-118, -148], pitch: [-8, -2], T: 7 },
+  tall: { p: [[-3, 2.96, -11.5], [1.2, 0.69, -5.6]], yaw: [-124, -148], pitch: [-8, -2], T: 7 }
+};
 function buildIntro() {
+  if (qs.get("intro") === "old" || qs.has("i0") || qs.has("i1") || !/room_at1ecv9/.test(ROOM)) return buildIntroOld();
+  const K = INTRO_K[innerWidth / innerHeight < 0.8 ? "tall" : "wide"];
+  return { k32f: K, dur: 5.5, T: K.T };
+}
+function introKey(u) {
+  const K = intro.k32f, t = Math.min(1, Math.max(0, u)), s = t * t * t * (10 - 15 * t + 6 * t * t);
+  const l = (a, b) => a + (b - a) * s, D = Math.PI / 180;
+  return { x: l(K.p[0][0], K.p[1][0]), y: l(K.p[0][1], K.p[1][1]), z: l(K.p[0][2], K.p[1][2]), yaw: l(K.yaw[0], K.yaw[1]) * D, pitch: l(K.pitch[0], K.pitch[1]) * D };
+}
+function buildIntroOld() {
   const C = meta.cams;
   const n = C.length;
   const i0 = +(qs.get("i0") ?? meta.intro?.from ?? 0), i1 = +(qs.get("i1") ?? meta.intro?.to ?? n - 1);
@@ -643,6 +671,7 @@ function buildIntro() {
 const easeIO = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 function sampleIntro(u) {
+  if (intro.k32f) return introKey(u);
   const p = intro.curve.getPointAt(Math.min(1, Math.max(0, u)));
   const f = u * (intro.n - 1);
   const i = Math.min(intro.n - 2, Math.floor(f));
@@ -658,18 +687,34 @@ const stick = { L: null, R: null };
 const ptrs = /* @__PURE__ */ new Map();
 const LOOK_LOCK = 22e-4, LOOK_DRAG = 42e-4, VMAX = 3.2, VMAX2 = 8.5, STICK_R = 62;
 let moved = false;
+let introV = null;
 function stopIntro() {
   if (!flying) return;
   flying = false;
   html.classList.remove("flying");
   Object.assign(cam, cur);
   vel.x = vel.y = vel.z = 0;
+  const v = introV;
+  introV = null;
+  if (v) {
+    vel.x = v.x;
+    vel.y = v.y;
+    vel.z = v.z;
+    flyStep.yr = v.yaw;
+    flyStep.pr = v.pitch;
+    flyStep.brake = true;
+  }
 }
 function gotInput() {
   lastInput = performance.now();
   if (D1P && !D1P.soft) dron1Stop();
   if (GIFT && GIFT.active) GIFT.api.pause();
-  if (autoMode && !OBS) toManual();
+  if (autoMode && (!OBS || EFOBS)) toManual();
+  if (qs.get("efir") === "1") {
+    const E = window.__efirER, P = window.__polit;
+    if (E && E.user) E.user();
+    if (P && P.state().auto) P.auto(false);
+  }
   if (flying && introT > 0.8) stopIntro();
   if (!moved) {
     moved = true;
@@ -699,7 +744,7 @@ function setStick(s, e) {
   s.y = dy;
 }
 stage.addEventListener("pointerdown", (e) => {
-  if (OBS || e.target.closest("button")) return;
+  if (OBS && !EFOBS || e.target.closest("button")) return;
   gotInput();
   try {
     stage.setPointerCapture(e.pointerId);
@@ -715,7 +760,7 @@ stage.addEventListener("pointerdown", (e) => {
   }
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button });
   stage.classList.add("drag");
-  if (e.button === 0 && !locked()) {
+  if (e.button === 0 && !OBS && !locked()) {
     try {
       const r = stage.requestPointerLock();
       if (r && r.catch) r.catch(() => {
@@ -772,7 +817,7 @@ document.addEventListener("touchmove", (e) => {
   if (e.target.closest("#stage")) e.preventDefault();
 }, { passive: false });
 stage.addEventListener("wheel", (e) => {
-  if (OBS) return;
+  if (OBS && !EFOBS) return;
   e.preventDefault();
   gotInput();
   if (flying) return;
@@ -792,7 +837,7 @@ addEventListener("keydown", (e) => {
       if (/^[1-9]$/.test(e.key)) obsAdmin("cam", +e.key);
       else if (e.key === "0") obsAdmin("auto");
     }
-    return;
+    if (!EFOBS || !(MOVEK.includes(e.code) || e.key === "Shift")) return;
   }
   if (e.code !== "Escape" && e.target.closest?.("input,textarea,select")) {
     const slid = e.target.tagName === "INPUT" && /^(range|checkbox|radio|color|button)$/.test(e.target.type);
@@ -804,7 +849,7 @@ addEventListener("keydown", (e) => {
     return;
   }
   if (/^Digit[1-7]$/.test(e.code) && !e.shiftKey && !dirMode && AT1 && window.__camMode) {
-    window.__camMode.set(+e.code.slice(5));
+    if (window.__camMode.set(+e.code.slice(5)) !== false) window.__zber && window.__zber.val({ p: "cam" }, +e.code.slice(5));
     return;
   }
   if (/^Digit[1-4]$/.test(e.code) && !e.shiftKey && !dirMode && DRON1) {
@@ -921,6 +966,17 @@ function fxStep(dt) {
     }
   }
 }
+const MOT = { f: 1, x: 0, y: 0, z: 0, yw: 0, pt: 0, t: 0, ms: 17, mv: -1e9, off: OBS || TELQ || qs.get("shvyd") === "0" };
+if (!MOT.off) spark.minSortIntervalMs = Math.max(spark.minSortIntervalMs || 0, 200);
+function motTick(now) {
+  if (MOT.off) return;
+  if (Math.hypot(cur.x - MOT.x, cur.y - MOT.y, cur.z - MOT.z) > 4e-3 || Math.abs(cur.yaw - MOT.yw) + Math.abs(cur.pitch - MOT.pt) > 15e-4) MOT.mv = now;
+  MOT.x = cur.x;
+  MOT.y = cur.y;
+  MOT.z = cur.z;
+  MOT.yw = cur.yaw;
+  MOT.pt = cur.pitch;
+}
 const MAXDPR = TELQ ? HIQ ? 2 : TQ === "low" ? 1 : 1.5 : Math.min(coarse ? 1.5 : 2, GPUAUTO ? GPU.dpr : 9);
 function layout() {
   const w = innerWidth, h = innerHeight;
@@ -939,9 +995,10 @@ function layout() {
     bh = h;
   }
   renderer.setPixelRatio(OBS ? RES * Math.min(devicePixelRatio || 1, MAXDPR) * AQD.f : Math.min(devicePixelRatio || 1, MAXDPR, AQD.cap) * AQD.f);
+  MOT.f = 1;
   renderer.setSize(bw, bh, false);
   camera.aspect = bw / bh;
-  baseVfov = vfovFor(bw / bh);
+  baseVfov = userVfov || vfovFor(bw / bh);
   camera.fov = dirMode ? vfovDir : baseVfov;
   camera.updateProjectionMatrix();
 }
@@ -1024,9 +1081,13 @@ $("#bQ").addEventListener("click", () => {
   }
   const u = new URL(location.href);
   u.searchParams.delete("q");
-  location.href = u.href;
+  const names = { auto: "авто", low: "низька", high: "висока" };
+  if (window.__askReload) window.__askReload("Якість «" + names[n] + "» запрацює після перезавантаження.", () => {
+    location.href = u.href;
+  });
+  else toast("Якість «" + names[n] + "»: онови сторінку");
 });
-if (!HIQ) import("./perfgov.js?v=2312_son1").then((m) => setTimeout(() => m.initPerfgov({ qs, OBS, AUTOQ, aq: window.__aq, curQ: QUAL, room: ROOM, cap: fpsCap, inObs: !!window.obsstudio }), 0)).catch((e) => console.warn("perfgov", e));
+if (!HIQ) import("./perfgov.js?v=2312_k32f").then((m) => setTimeout(() => m.initPerfgov({ qs, OBS, AUTOQ, aq: window.__aq, curQ: QUAL, room: ROOM, cap: fpsCap, inObs: !!window.obsstudio }), 0)).catch((e) => console.warn("perfgov", e));
 window.__aq = { dpr(f) {
   AQD.f = f;
   layout();
@@ -1204,7 +1265,65 @@ const outc = document.createElement("canvas");
 outc.width = CW;
 outc.height = CHH;
 const go = outc.getContext("2d");
-const chat = { msgs: [], last: 0, ws: null, open: false, retry: 0, dirty: true, scroll: 0, mode: "", total: 0, lastDraw: 0, emoteErr: 0, emoteOk: 0 };
+const SNG = { ok: SCRV === "n" && qs.get("polzal") !== "0", on: false, wait: false, hide: false, probe: false, re: true, fx: null, card: "", tc: 0, tr: 0, bakes: 0, draws: 0, u: { value: 0 }, m: { value: null }, f: { value: Array.from({ length: 30 }, () => new THREE.Vector4()) }, mc: null, mt: null };
+function sngTick() {
+  const tn = performance.now() / 1e3;
+  for (let i = 0; i < 30; i++) {
+    const sp = 6 + i * 7 % 9;
+    SNG.f.value[i].set((i * 211 % 1280 + Math.sin(tn * 0.2 + i) * 22 + 1280) % 1280, (i * 137 % 760 + tn * sp) % 780 - 30, (2.5 + i % 5 * 1.5) * 2.2, 0.1 + i % 4 * 0.035);
+  }
+}
+function sngMask() {
+  if (!SNG.mc) {
+    SNG.mc = document.createElement("canvas");
+    SNG.mc.width = 640;
+    SNG.mc.height = 360;
+    SNG.mt = new THREE.CanvasTexture(SNG.mc);
+    SNG.mt.generateMipmaps = false;
+    SNG.mt.minFilter = THREE.LinearFilter;
+    SNG.m.value = SNG.mt;
+  }
+  const x = SNG.mc.getContext("2d");
+  SNG.probe = true;
+  compose();
+  SNG.probe = false;
+  x.globalCompositeOperation = "copy";
+  x.drawImage(outc, 0, 0, 640, 360);
+  compose();
+  x.globalCompositeOperation = "difference";
+  x.drawImage(outc, 0, 0, 640, 360);
+  x.globalCompositeOperation = "source-over";
+  SNG.mt.needsUpdate = true;
+  SNG.bakes++;
+}
+function sngMat(mat) {
+  if (!SNG.ok) return mat;
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uSng = SNG.u;
+    s.uniforms.uSngM = SNG.m;
+    s.uniforms.uSngF = SNG.f;
+    s.fragmentShader = `uniform float uSng; uniform sampler2D uSngM; uniform vec4 uSngF[30];
+vec3 sngE(vec3 c){ return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+vec3 sngD(vec3 c){ return mix(c / 12.92, pow((max(c, vec3(0.0)) + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
+` + s.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+#ifdef USE_MAP
+if (uSng > 0.5){
+  vec2 sp = vec2(vMapUv.x * 1280.0, (1.0 - vMapUv.y) * 720.0);
+  float t = clamp((length(sp - vec2(640.0, 345.0)) - 30.0) / 763.6, 0.0, 1.0);
+  vec3 b0 = t < 0.4 ? mix(vec3(16.0, 33.0, 70.0), vec3(10.0, 21.0, 48.0), t / 0.4) : t < 0.75 ? mix(vec3(10.0, 21.0, 48.0), vec3(4.0, 7.0, 15.0), (t - 0.4) / 0.35) : mix(vec3(4.0, 7.0, 15.0), vec3(1.0, 1.0, 3.0), (t - 0.75) / 0.25);
+  b0 = mix(b0, vec3(255.0, 170.0, 95.0), 0.13 * (1.0 - clamp((length(sp - vec2(640.0, -40.0)) - 10.0) / 694.0, 0.0, 1.0)));
+  vec3 b1 = b0;
+  for (int i = 0; i < 30; i++){ vec2 d = sp - uSngF[i].xy; float q = dot(d, d), rr = uSngF[i].z; if (q < rr * rr) b1 = mix(b1, vec3(210.0, 225.0, 255.0), uSngF[i].w * (1.0 - sqrt(q) / rr)); }
+  vec3 dl = b1 - b0;
+  if (dl.b > 0.0) diffuseColor.rgb = sngD(sngE(diffuseColor.rgb) + dl / 255.0 * min(texture2D(uSngM, vMapUv).rgb * (255.0 / 64.0), vec3(1.0)));
+}
+#endif`);
+  };
+  mat.customProgramCacheKey = () => "sng1";
+  return mat;
+}
+window.__sng = SNG;
+const chat = { rv: 0, msgs: [], last: 0, ws: null, open: false, retry: 0, dirty: true, scroll: 0, mode: "", total: 0, lastDraw: 0, emoteErr: 0, emoteOk: 0 };
 const imgs = /* @__PURE__ */ new Map();
 let GIFT = null, GFOV = null, GIFT_ON = false, giftLoading = null;
 let MON = null, monLoading = null, monStatT = 0;
@@ -1213,7 +1332,7 @@ function giftEnsure() {
   return Promise.resolve(null);
   if (GIFT) return Promise.resolve(GIFT);
   if (!scr) return Promise.resolve(null);
-  if (!giftLoading) giftLoading = import("./gift.js").then((m) => {
+  if (!giftLoading) giftLoading = import("./gift.js?v=2312_k32f").then((m) => {
     GIFT = m.createGift({ THREE, scene, camera, scr, qs, stage, renderer, fixColor, getCam: () => ({ x: cur.x, y: cur.y, z: cur.z, yaw: cur.yaw, pitch: cur.pitch }), inject: (l, t, tg) => addMsg(l, t, tg || {}), onGreet: (n, t) => {
       if (MON) MON.push(n, t);
     } });
@@ -1580,6 +1699,7 @@ async function decodeAnim(o, url) {
         const { image } = await dec.decode({ frameIndex: idx[k] });
         const w0 = image.displayWidth || image.codedWidth || 64, h0 = image.displayHeight || image.codedHeight || 64, sc = Math.min(1, ANI.maxH / h0), w = Math.max(1, Math.round(w0 * sc)), h = Math.max(1, Math.round(h0 * sc));
         const span = (k + 1 < N ? idx[k + 1] : FC) - idx[k], d = Math.max(20, (image.duration || 1e5) / 1e3) * span;
+        while (!window.createImageBitmap) await new Promise((r2) => setTimeout(r2, 100));
         const bm = await createImageBitmap(image, { resizeWidth: w, resizeHeight: h, resizeQuality: "medium" });
         image.close();
         fr.push(bm);
@@ -1775,6 +1895,13 @@ const CMDM = (() => {
   window.__cmdMode = api;
   return api;
 })();
+window.__cmdPoza = (login, text) => {
+  const t = String(text || "").trim();
+  if (!/^!дрон(\s|$)/i.test(t) || /^!дрон\s+(вкл|викл|on|off)\s*$/i.test(t)) return;
+  if (GIFT && GIFT.api.release) GIFT.api.release(4e4);
+  import("./dron.js?v=0912b").then((m) => m.dronCmd(login, text)).catch(() => {
+  });
+};
 function addMsg(login, text, tags) {
   let _hk = true, _cb = false;
   try {
@@ -1802,16 +1929,12 @@ function addMsg(login, text, tags) {
     START.feed(login, text, TRUSTMOD.has(String(login).toLowerCase()) || String(login).toLowerCase() === CH || /(broadcaster|moderator)\//.test(tags && tags.badges || "") || tags && tags.mod === "1");
   } catch (_) {
   }
-  if (_hk && /^!дрон(\s|$)/i.test(String(text).trim()) && !/^!дрон\s+(вкл|викл|on|off)\s*$/i.test(String(text).trim())) {
-    if (GIFT && GIFT.api.release) GIFT.api.release(4e4);
-  }
-  if (_hk && /^!дрон(\s|$)/i.test(String(text).trim()) && !/^!дрон\s+(вкл|викл|on|off)\s*$/i.test(String(text).trim())) import("./dron.js?v=0912b").then((m) => m.dronCmd(login, text)).catch(() => {
-  });
+  if (_hk) window.__cmdPoza(login, text);
   if (!_cb && !window.__chatNy && /^!(нейтан|позвати нейтан)/i.test(String(text).trim())) {
     if (GIFT && GIFT.api.release) GIFT.api.release(9e3);
     OB.neyUntil = performance.now() + 7500;
   }
-  if (!_cb && !window.__chatNy && /^!(нейтан|позвати нейтан|вигнати нейтан|геть нейтан)/i.test(String(text).trim())) (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=r12")).then((m) => m.neytanCmd(login, text)).catch(() => {
+  if (!_cb && !window.__chatNy && /^!(нейтан|позвати нейтан|вигнати нейтан|геть нейтан)/i.test(String(text).trim())) (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=2312_k32f")).then((m) => m.neytanCmd(login, text)).catch(() => {
   });
   if (/^!(аутро|outro)(\s|$)/i.test(String(text).trim())) return;
   const nw = performance.now();
@@ -1922,9 +2045,12 @@ window.__chatScale = (k) => {
 };
 let CARDM = false, CARDI = { logo: null, live: false, name: "", ok: false, t: 0 };
 window.__setCard = (on) => {
-  CARDM = !!on;
-  chat.dirty = true;
-  if (on) cardLoad();
+  const v = !!on;
+  if (v !== CARDM) {
+    CARDM = v;
+    chat.dirty = true;
+  }
+  if (v) cardLoad();
 };
 window.__chatSrc = () => ({ msgs: chat.msgs, open: chat.open, ev: chat.emoteOk + chat.emoteErr });
 window.__chatEmo = (id) => imgs.get(id) || emoteImg(id);
@@ -2030,7 +2156,7 @@ function cardDraw(ck) {
   go.arc(cx, cy, R, 0, 7);
   go.closePath();
   go.clip();
-  if (CARDI.ok && CARDI.logo) {
+  if (CARDI.ok && CARDI.logo && qs.get("noavatar") !== "1") {
     go.drawImage(CARDI.logo, cx - R, cy - R, R * 2, R * 2);
   } else {
     const fg = go.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
@@ -2182,6 +2308,7 @@ function drawOffline(t) {
 function drawChatRaw(now) {
   ANIM.vis = false;
   ANI.pass++;
+  chat.rv++;
   const off = !chat.last || now - chat.last > OFFLINE_MS;
   if (off && CARDK > 0.995) {
     drawOffline(now);
@@ -2301,7 +2428,7 @@ function drawChatRaw(now) {
 }
 const GLOWL = { sig: ["", "", ""], c: [null, null, null], f: ["blur(16px)", SCRV === "n" ? "blur(3px)" : "blur(5px)", "blur(0.7px)"] };
 function glowL(i) {
-  const sig = (qs.has("noglowcache") ? Math.random() + "|" : "") + chat.total + "|" + (chat.scroll | 0) + "|" + chat.msgs.length + "|" + chat.mode + "|" + nyrText() + "|" + (ANIM.vis ? performance.now() | 0 : 0);
+  const sig = (qs.has("noglowcache") ? Math.random() + "|" : "") + chat.total + "|" + (chat.scroll | 0) + "|" + chat.msgs.length + "|" + chat.mode + "|" + nyrText() + "|" + chat.rv;
   if (GLOWL.sig[i] !== sig || !GLOWL.c[i]) {
     GLOWL.sig[i] = sig;
     if (!GLOWL.c[i]) {
@@ -2391,7 +2518,13 @@ function compose() {
     go.fillRect(0, 0, CW, CHH);
     const tn = performance.now() / 1e3;
     go.save();
-    for (let i = 0; i < 30; i++) {
+    if (SNG.probe) {
+      go.globalCompositeOperation = "lighter";
+      go.fillStyle = "rgb(64,64,64)";
+      go.fillRect(0, 0, CW, CHH);
+      go.globalCompositeOperation = "source-over";
+    }
+    if (!SNG.hide) for (let i = 0; i < 30; i++) {
       const sp = 6 + i * 7 % 9, x = (i * 211 % 1280 + Math.sin(tn * 0.2 + i) * 22 + 1280) % 1280, y = (i * 137 % 760 + tn * sp) % 780 - 30, rr = 2.5 + i % 5 * 1.5;
       const sg = go.createRadialGradient(x, y, 0, x, y, rr * 2.2);
       sg.addColorStop(0, `rgba(210,225,255,${0.1 + i % 4 * 0.035})`);
@@ -2656,6 +2789,16 @@ function connectChat() {
     return;
   }
   chat.ws = ws;
+  let at = Date.now();
+  const wd = setInterval(() => {
+    if (Date.now() - at > 42e4) {
+      at = Date.now();
+      try {
+        ws.close();
+      } catch {
+      }
+    }
+  }, 3e4);
   ws.onopen = () => {
     ws.send("CAP REQ :twitch.tv/tags twitch.tv/commands");
     ws.send("PASS SCHMOOPIIE");
@@ -2665,6 +2808,7 @@ function connectChat() {
     chat.retry = 0;
   };
   ws.onmessage = (e) => {
+    at = Date.now();
     window.__ircT0 = performance.now();
     const bg = document.hidden && !OBS && qs.get("efir") !== "1";
     for (const ln of String(e.data).split("\r\n")) if (ln) {
@@ -2676,6 +2820,7 @@ function connectChat() {
     }
   };
   const bad = () => {
+    clearInterval(wd);
     if (chat.ws !== ws) return;
     chat.open = false;
     chat.retry++;
@@ -2753,7 +2898,7 @@ async function addScreen() {
     screenTex = new THREE.CanvasTexture(outc);
     screenTex.colorSpace = THREE.SRGBColorSpace;
     screenTex.anisotropy = 8;
-    screenMesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: screenTex, side: THREE.DoubleSide, toneMapped: false, depthTest: true, depthWrite: SCRBEHIND, transparent: true, opacity: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
+    screenMesh = new THREE.Mesh(geo, sngMat(new THREE.MeshBasicMaterial({ map: screenTex, side: THREE.DoubleSide, toneMapped: false, depthTest: true, depthWrite: SCRBEHIND, transparent: true, opacity: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })));
     screenMesh.renderOrder = SCRBEHIND ? -5 : 999;
     scene.add(screenMesh);
     if (SCRBEHIND) {
@@ -2826,7 +2971,7 @@ function chatTick(now) {
     if (chat.scroll < 0.4) chat.scroll = 0;
     chat.dirty = true;
   }
-  if (mode === "on" && now - chat.last < 1200) chat.dirty = true;
+  if (mode === "on" && now - chat.last < (SNG.ok ? 560 : 1200)) chat.dirty = true;
   if (GIFT && GIFT.needDraw) chat.dirty = true;
   {
     const bg = !!(GIFT && GIFT.big);
@@ -2837,13 +2982,6 @@ function chatTick(now) {
       chat.dirty = true;
     }
   }
-  if (mode === "off" && now - chat.lastDraw > 250) chat.dirty = true;
-  if (mode === "on" && SCRV === "n" && !chat.dirty && now - (chat.lastSnow || 0) > 30) {
-    chat.lastSnow = now;
-    compose();
-    screenTex.needsUpdate = true;
-  }
-  if (ANIM.vis && now - chat.lastDraw > 60) chat.dirty = true;
   if (now - NYR.c > 1e3) {
     NYR.c = now;
     const s_ = nyrText();
@@ -2852,10 +2990,77 @@ function chatTick(now) {
       chat.dirty = true;
     }
   }
+  let calm = false;
+  if (SNG.ok) {
+    if (SNG.fx !== AQD.off) {
+      SNG.fx = AQD.off;
+      chat.dirty = true;
+    }
+    if (now - SNG.tc > 1e3) {
+      SNG.tc = now;
+      cardEval();
+      const k_ = CARDI.live + "|" + CARDI.show + "|" + CARDI.ok + "|" + CARDI.name;
+      if (k_ !== SNG.card) {
+        SNG.card = k_;
+        chat.dirty = true;
+      }
+    }
+    if (now - SNG.tr > 3e4) {
+      SNG.tr = now;
+      chat.dirty = true;
+    }
+    const kn = window.__krCanvas;
+    calm = !(chat.scroll > 0) && !(mode === "on" && now - chat.last < 560) && !OUT.on && OUT.k <= 3e-3 && Math.abs(CARDK - (CARDM || mode === "off" ? 1 : 0)) <= 4e-3 && !(GIFT && (GIFT.needDraw || GIFT.big || GIFT.cover > 1e-3)) && !(window.__projVid && window.__projVid()) && !(kn && kn.until > now);
+    if (SNG.wait) {
+      SNG.wait = false;
+      if (calm && !chat.dirty) {
+        SNG.on = true;
+        SNG.u.value = 1;
+        sngTick();
+        screenTex.needsUpdate = true;
+        return;
+      }
+      SNG.re = true;
+      chat.dirty = true;
+    }
+    if (calm !== SNG.on) chat.dirty = true;
+    if (SNG.on && !BG.m) sngTick();
+    if (chat.dirty) SNG.re = true;
+  }
+  if (mode === "off" && now - chat.lastDraw > 250 && (!SNG.on || CARDI.live && CARDK > 4e-3)) chat.dirty = true;
+  if (mode === "on" && SCRV === "n" && !SNG.on && !chat.dirty && now - (chat.lastSnow || 0) > 30) {
+    chat.lastSnow = now;
+    compose();
+    screenTex.needsUpdate = true;
+  }
+  if (ANIM.vis && now - chat.lastDraw > 60) chat.dirty = true;
   if (!chat.dirty || now - chat.lastDraw < 33) return;
   chat.dirty = false;
   chat.lastDraw = now;
-  drawChat(now);
+  SNG.draws++;
+  if (calm && SNG.re && !BG.m) {
+    SNG.hide = true;
+    drawChatRaw(now);
+    sngMask();
+    SNG.hide = false;
+    SNG.re = false;
+    SNG.wait = true;
+    return;
+  }
+  if (calm) {
+    SNG.hide = true;
+    drawChatRaw(now);
+    compose();
+    SNG.hide = false;
+    SNG.re = false;
+    SNG.on = true;
+    SNG.u.value = BG.m ? 0 : 1;
+    if (!BG.m) sngTick();
+  } else {
+    drawChat(now);
+    SNG.on = false;
+    SNG.u.value = 0;
+  }
   screenTex.needsUpdate = true;
 }
 const D2R = Math.PI / 180, CAMKEY = "cams_v4";
@@ -3044,7 +3249,7 @@ function lensApply(dt) {
   LENS.on = true;
 }
 function focusNudge(c, dt) {
-  if (AT1 && !OBS) return;
+  if (AT1 && (!OBS || EFOBS)) return;
   if (!focusTarget()) return;
   const t = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch };
   focusYP(t);
@@ -3247,7 +3452,7 @@ function obsStep(dt, now) {
   if (OB.retFrom) {
     OB.retT += dt;
     const k = 1 - sm(
-      OB.retT / 7
+      OB.retT / (OB.retFrom.T || 7)
       /* oblit2 20.12: було 3 с - після вступу різкий розворот ~200°/с */
     ), f = OB.retFrom;
     if (f.v) {
@@ -3260,7 +3465,7 @@ function obsStep(dt, now) {
       for (const q in f.v) f.v[q] *= d;
     }
     b = { x: b.x + (f.x - b.x) * k, y: b.y + (f.y - b.y) * k, z: b.z + (f.z - b.z) * k, yaw: b.yaw + wrapA(f.yaw - b.yaw) * k, pitch: b.pitch + (f.pitch - b.pitch) * k };
-    if (OB.retT >= 7) OB.retFrom = null;
+    if (OB.retT >= (f.T || 7)) OB.retFrom = null;
   }
   OB.fovT = null;
   OB.lensT = null;
@@ -3320,6 +3525,12 @@ function showTag(label, nick, color) {
 function obsTake(hold) {
   const P = window.__polit, M = window.__camMode;
   if (!OBS || !P) return;
+  if (EFOBS && !D1P && !autoMode) {
+    OB.retFrom = { x: cur.x, y: cur.y, z: cur.z, yaw: cur.yaw, pitch: cur.pitch };
+    OB.retT = 0;
+    OB.sm = null;
+    autoMode = true;
+  }
   const auto = !!P.state().auto || !!(window.__monitor && window.__monitor.wasAuto());
   if (!D1P && !auto) return;
   OB.tourBack = auto;
@@ -4032,7 +4243,7 @@ function cineTick(dt, now) {
 }
 let t0 = performance.now(), tPrev = t0, tcFrames = 0;
 const poseEl = $("#poseo");
-const FPSV = !OBS && qs.get("fps") && qs.get("fps") !== "0" ? (() => {
+let FPSV = !OBS && qs.get("fps") && qs.get("fps") !== "0" ? (() => {
   const e = document.createElement("div");
   e.id = "fpsv";
   e.style.cssText = "position:fixed;right:8px;top:8px;z-index:60;font:600 12px/1 ui-monospace,Menlo,monospace;color:#9f9;background:rgba(0,0,0,.55);padding:3px 6px;border-radius:4px;pointer-events:none";
@@ -4045,6 +4256,41 @@ if (SAFE) {
   el.id = "safez";
   el.style.cssText = `position:fixed;z-index:3;pointer-events:none;left:${SAFE[0] * 100}%;top:${SAFE[1] * 100}%;width:${SAFE[2] * 100}%;height:${SAFE[3] * 100}%;background:radial-gradient(closest-side,rgba(18,12,11,.34),rgba(18,12,11,0));`;
   document.body.append(el);
+}
+{
+  const L = window.__live = window.__live || {};
+  L.qs = (n, v) => {
+    if (v == null) qs.delete(n);
+    else qs.set(n, v);
+  };
+  L.noavatar = (on) => {
+    L.qs("noavatar", on ? "1" : null);
+    CARDI.t = 0;
+    if (!on) cardLoad(true);
+    chat.dirty = true;
+  };
+  L.fps = (on) => {
+    let e = document.getElementById("fpsv");
+    if (on && !e) {
+      e = document.createElement("div");
+      e.id = "fpsv";
+      e.style.cssText = "position:fixed;right:8px;top:8px;z-index:60;font:600 12px/1 ui-monospace,Menlo,monospace;color:#9f9;background:rgba(0,0,0,.55);padding:3px 6px;border-radius:4px;pointer-events:none";
+      e.textContent = "-- fps";
+      document.body.appendChild(e);
+    }
+    if (!on && e) e.remove();
+    FPSV = on ? e : null;
+  };
+  L.safe = (on) => {
+    let e = document.getElementById("safez");
+    if (on && !e) {
+      e = document.createElement("div");
+      e.id = "safez";
+      e.style.cssText = "position:fixed;z-index:3;pointer-events:none;left:5%;top:5%;width:90%;height:90%;background:radial-gradient(closest-side,rgba(18,12,11,.34),rgba(18,12,11,0));";
+      document.body.append(e);
+    }
+    if (!on && e) e.remove();
+  };
 }
 let frames = 0, fpsT = performance.now();
 window.__fps = 0;
@@ -4092,7 +4338,7 @@ function tick(now, noloop) {
     if (FPSV) FPSV.textContent = window.__fps + " fps";
   }
   if (!splat) return;
-  if (window.__pgf && noloop !== 1) window.__pgf(now);
+  if (window.__pgf && noloop !== 1 && (MOT.off || now - MOT.mv >= 600)) window.__pgf(now);
   if (D1P) {
     if (!dron1Step(dt)) dron1Stop(true);
   } else if (autoMode) {
@@ -4100,14 +4346,17 @@ function tick(now, noloop) {
   } else if (flying) {
     introT += dt;
     const u = Math.min(1, introT / introDur);
-    const s = sampleIntro(easeIO(u));
+    const s = sampleIntro(intro.k32f ? u : easeIO(u));
     clampBox(s);
+    introV = intro.k32f && dt > 1e-4 && introT > dt ? { x: (s.x - cur.x) / dt, y: (s.y - cur.y) / dt, z: (s.z - cur.z) / dt, yaw: (s.yaw - cur.yaw) / dt, pitch: (s.pitch - cur.pitch) / dt } : null;
     Object.assign(cam, s);
     Object.assign(cur, s);
     if (u >= 1) {
       flying = false;
+      introV = null;
       html.classList.remove("flying");
       startAuto();
+      if (intro.T && autoMode && OB.retFrom) OB.retFrom.T = intro.T;
     }
   } else {
     dtF = Math.max(dt, Math.min(0.15, dtR));
@@ -4174,6 +4423,7 @@ function tick(now, noloop) {
   if (window.__monFrame) window.__monFrame(dtF);
   if (window.__kamStop) window.__kamStop.frame(dtF);
   applyCam(cur);
+  motTick(now);
   if (cine.fog) cine.fog.sdf.position.copy(camera.position);
   if (frames % 4 === 0) {
     if (dirMode) poseEl.textContent = `x ${cur.x.toFixed(2)}  y ${cur.y.toFixed(2)}  z ${cur.z.toFixed(2)}
@@ -4362,16 +4612,16 @@ function tick(now, noloop) {
     {
       const ctx = { scene, THREE, camera, renderer, qs, OBS, meta };
       window.__ctx = ctx;
-      import("./kam_stop.js?v=2212_k32e5").then((m) => m.initKamStop(ctx, { api: dron1Api })).catch((e) => console.warn("kam_stop", e));
-      (qs.get("snow") === "v21" ? import("./ny.js") : import("./ny_v26.js?v=66")).then((m) => m.initNy(ctx)).catch((e) => console.warn("ny", e));
+      import("./kam_stop.js?v=2312_k32f").then((m) => m.initKamStop(ctx, { api: dron1Api })).catch((e) => console.warn("kam_stop", e));
+      (qs.get("snow") === "v21" ? import("./ny.js") : import("./ny_v26.js?v=2312_k32f")).then((m) => m.initNy(ctx)).catch((e) => console.warn("ny", e));
       import("./kut.js?v=8").then((m) => m.initKut(ctx)).catch((e) => console.warn("kut", e));
-      if (qs.get("vikno20") !== "0") import("./vikno20.js?v=2312_krai2").then((m) => m.initVikno20(ctx)).catch((e) => console.warn("vikno20", e));
+      if (qs.get("vikno20") !== "0") import("./vikno20.js?v=2312_k32f").then((m) => m.initVikno20(ctx)).catch((e) => console.warn("vikno20", e));
       if (qs.get("stina") === "1") import("./stina1.js?v=1").then((m) => m.initStina(ctx)).catch((e) => console.warn("stina", e));
-      import("./polit.js?v=2212_k32e5").then((m) => m.initPolit(ctx)).catch((e) => console.warn("polit", e));
+      import("./polit.js?v=2312_k32f").then((m) => m.initPolit(ctx)).catch((e) => console.warn("polit", e));
       import("./lampa.js?v=3").then((m) => m.initLampa({ THREE, scene, qs, room: ROOM })).catch((e) => console.warn("lampa", e));
-      if (qs.get("ekrany") !== "0") import("./ekrany.js?v=2312_son1").then((m) => m.initEkrany({ THREE, scene, camera, renderer, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("ekrany", e));
-      if (qs.get("koridor") !== "0") import("./koridor.js?v=d7").then((m) => m.initKoridor({ THREE, scene, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("koridor", e));
-      import("./linza.js?v=1").then((m) => {
+      if (qs.get("ekrany") !== "0") import("./ekrany.js?v=2312_k32f").then((m) => m.initEkrany({ THREE, scene, camera, renderer, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("ekrany", e));
+      if (qs.get("koridor") !== "0") import("./koridor.js?v=2312_k32f").then((m) => m.initKoridor({ THREE, scene, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("koridor", e));
+      import("./linza.js?v=2312_k32f").then((m) => {
         const lt = m.initLinza({ scene, THREE, camera, meta: ctx.meta });
         if (lt) {
           const ll = () => {
@@ -4382,23 +4632,24 @@ function tick(now, noloop) {
         }
       }).catch((e) => console.warn("linza", e));
       import("./kolizia.js?v=k32d").then((m) => m.initKolizia()).catch((e) => console.warn("kolizia", e));
-      import("./chat_ny.js?v=2212_k32e5").then((m) => m.initChatNy(ctx)).catch((e) => console.warn("chat_ny", e));
-      import("./testpanel.js?v=2312_obs1").then((m) => m.initTestpanel()).catch((e) => console.warn("testpanel", e));
-      if (qs.get("monc") !== "0") import("./monitor_cmd.js?v=2212_k32e5").then((m) => m.initMonitor(ctx, { api: dron1Api, ef2aim: EF2AIM })).catch((e) => console.warn("monitor_cmd", e));
-      import("./keruvannia.js?v=2312_obs1").then((m) => m.initKeruvannia(ctx)).catch((e) => console.warn("keruvannia", e));
-      if (qs.get("efir") === "1") import("./efir.js?v=2212_k32e5").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
+      import("./chat_ny.js?v=2312_k32f").then((m) => m.initChatNy(ctx)).catch((e) => console.warn("chat_ny", e));
+      import("./testpanel.js?v=2312_k32f").then((m) => m.initTestpanel()).catch((e) => console.warn("testpanel", e));
+      if (qs.get("monc") !== "0") import("./monitor_cmd.js?v=2312_k32f").then((m) => m.initMonitor(ctx, { api: dron1Api, ef2aim: EF2AIM })).catch((e) => console.warn("monitor_cmd", e));
+      import("./keruvannia.js?v=2312_k32f").then((m) => m.initKeruvannia(ctx)).catch((e) => console.warn("keruvannia", e));
+      if (qs.get("efir") === "1") import("./efir.js?v=2312_k32f").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
       import("./vikno.js?v=2212_k32e3").then((m) => m.initVikno(ctx)).catch((e) => console.warn("vikno", e));
-      import("./fishky.js?v=sv4").then((m) => m.initFishky(ctx)).catch((e) => console.warn("fishky", e));
+      import("./fishky.js?v=2312_k32f").then((m) => m.initFishky(ctx)).catch((e) => console.warn("fishky", e));
       import("./svitlo_glow.js?v=4").then((m) => m.initSvitloGlow(ctx)).catch((e) => console.warn("svitlo_glow", e));
     }
     if (qs.get("vidsvit") !== "0") import("./vikno_vidsvit.js?v=2312_krai2").then((m) => m.initVidsvit({ THREE, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("vidsvit", e));
-    if (qs.get("krai") !== "0") import("./krai.js?v=2312_krai2").then((m) => m.initKrai({ THREE, scene, renderer, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs, lite: QUAL === "low" || matchMedia("(pointer:coarse)").matches })).catch((e) => console.warn("krai", e));
+    if (qs.get("krai") !== "0") import("./krai.js?v=2312_k32f").then((m) => m.initKrai({ THREE, scene, renderer, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs, lite: QUAL === "low" || matchMedia("(pointer:coarse)").matches })).catch((e) => console.warn("krai", e));
     if (qs.get("chystka") !== "0") import("./chystka.js?v=2").then((m) => m.initChystka({ THREE, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("chystka", e));
     if (qs.get("dron") !== "0") import("./dron.js?v=0912b").then(async (m) => {
       await m.initDron({ scene, THREE, camera, qs, OBS, meta, home: { x: cur.x, y: cur.y, z: cur.z, yaw: cur.yaw, pitch: cur.pitch }, api: dron1Api });
       DRON1 = m;
     }).catch((err) => console.warn("dron", err));
-    if (qs.get("neytan") !== "0") (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=r12")).then((m) => m.initNeytan({ scene, THREE, camera, renderer, qs })).catch((err) => console.warn("neytan", err));
+    (window.__live = window.__live || {}).neytanLoad = () => import("./neytan.js?v=2312_k32f").then((m) => m.initNeytan({ scene, THREE, camera, renderer, qs })).catch((err) => console.warn("neytan", err));
+    if (qs.get("neytan") !== "0") (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=2312_k32f")).then((m) => m.initNeytan({ scene, THREE, camera, renderer, qs })).catch((err) => console.warn("neytan", err));
     if (GIFTQ) giftEnsure().then((g2) => {
       if (g2) g2.api.start();
     });
@@ -4444,7 +4695,7 @@ function tick(now, noloop) {
       Object.assign(cam, { x, y, z, yaw: yawDeg * Math.PI / 180, pitch: (pitchDeg || 0) * Math.PI / 180 });
       Object.assign(cur, cam);
     } };
-    import("./exitui.js?v=ui3").then((m) => m.initExitUi({ qs, OBS, html })).catch((e) => console.warn("exitui", e));
+    import("./exitui.js?v=2312_k32f").then((m) => m.initExitUi({ qs, OBS, html })).catch((e) => console.warn("exitui", e));
     if (AUTOQ) import("./autoq.js").then((m) => m.initAutoq({ ROOM, qs })).catch((e) => console.warn("autoq", e));
     if (qs.get("fastready") !== "1") {
       const t02 = performance.now(), nap = (t) => new Promise((r) => setTimeout(r, t));
@@ -4472,7 +4723,7 @@ function tick(now, noloop) {
     if (skipIntro) {
       html.classList.add("words-in", "signoff-in");
     } else {
-      introDur = +(qs.get("dur") || meta.intro?.dur || 7);
+      introDur = +(qs.get("dur") || intro.dur || meta.intro?.dur || 7);
       START.whenOpen.then(() => setTimeout(() => {
         restartIntro();
       }, 700));

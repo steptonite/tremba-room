@@ -83,7 +83,7 @@ async function initEfir(ctx) {
   const html = document.documentElement;
   const lk = el("link");
   lk.rel = "stylesheet";
-  lk.href = "efir.css?v=10";
+  lk.href = "efir.css?v=2312_k32f";
   document.head.appendChild(lk);
   await new Promise((r) => {
     lk.onload = r;
@@ -153,6 +153,7 @@ async function initEfir(ctx) {
   const setSize0 = renderer.setSize.bind(renderer);
   const EQ = Math.max(0.5, Math.min(2, +qs.get("eq") || 0.85));
   renderer.setSize = (w, h) => {
+    S = Math.min(innerWidth / DW, innerHeight / DH);
     const q8 = 1;
     setSize0(Math.max(2, Math.round(DW * S * EQ * q8)), Math.max(2, Math.round(DH * S * EQ * q8)), false);
   };
@@ -194,7 +195,12 @@ async function initEfir(ctx) {
     { n: "з боку дивана на полотно", a: { p: [15, -4], e: 0.95, l: [14.9, 1.5, 16.2] }, b: { p: [14, -2], e: 0.95, l: [14.9, 1.6, 16.2] } }
   ];
   const SHOT = +(qs.get("shot_dur") || 9), TRANS = 4.5;
-  let wpm = 5.884, fy = 0, ER = null, erRun = false, erT = 0;
+  let wpm = 5.884, fy = 0, ER = null, erRun = false, erT = 0, erWant = true;
+  if (qs.get("obs") !== "1") try {
+    const m = (JSON.parse(localStorage.getItem("sp_set") || "{}") || {}).cam, view = localStorage.getItem("sp_view") && !["pose", "cam", "dir", "gift"].some((k) => qs.has(k)) && qs.get("tour") !== "1";
+    if (m != null ? String(m) !== "2" : view) erWant = false;
+  } catch (e) {
+  }
   function buildER() {
     const S2 = window.__surf;
     wpm = S2 && S2.wpm || 5.884;
@@ -272,10 +278,67 @@ async function initEfir(ctx) {
     } });
     return true;
   }
+  const hookCam = () => {
+    const M = window.__camMode;
+    if (!M) return false;
+    if (M.__er) return true;
+    M.__er = true;
+    const g = M.get, s = M.set;
+    M.get = () => erRun ? 2 : g();
+    M.set = (n, o) => {
+      const k = +n;
+      if (o && o.silent) {
+        if (k === 1 && erRun && g() === 1) return true;
+        return s(n, o);
+      }
+      if (!(k >= 1 && k <= 7)) return s(n, o);
+      if (k === 2) {
+        erWant = true;
+        const K = window.__kamStop;
+        if (K && K.holding()) K.release({ noRestore: true });
+        if (g() !== 1) s(1, { silent: true });
+        if (!erRun) startER(0);
+        return true;
+      }
+      const was = erWant;
+      erWant = false;
+      if (erRun) {
+        try {
+          window.__dron1Api.stop();
+        } catch {
+        }
+      }
+      const r = s(n, o);
+      if (r === false) erWant = was;
+      return r;
+    };
+    return true;
+  };
+  if (!hookCam()) {
+    const iv = setInterval(() => {
+      if (hookCam()) clearInterval(iv);
+    }, 300);
+  }
+  document.addEventListener("click", (e) => {
+    if (e.target && e.target.closest && e.target.closest("#kcam")) erWant = false;
+  }, true);
+  (window.__chatHooks = window.__chatHooks || []).push((login, text, tags, isMod) => {
+    if (!(isMod || tags && tags._test)) return;
+    if (/^!(?:кам|cam)[1-9](?![\p{L}\d])/u.test(String(text || "").trim().toLowerCase())) erWant = false;
+    if (!/^!(?:(?:кам|cam|камера) +(?:пуск|go|resume)|авто|auto)(?![\p{L}\d])/u.test(String(text || "").trim().toLowerCase())) return;
+    const M = window.__camMode;
+    if (!(M && M.soft && M.soft())) erWant = true;
+  });
   setInterval(() => {
-    if (!erRun && !qs.has("noer") && !window.__paused && !(window.__monitor && window.__monitor.holding()) && !(window.__kamStop && window.__kamStop.holding())) startER(0);
+    const M = window.__camMode, P = window.__polit, st2 = P && P.state && P.state() || {};
+    if (erWant && !erRun && !qs.has("noer") && !window.__paused && !(window.__monitor && window.__monitor.holding()) && !(window.__kamStop && window.__kamStop.holding()) && !(M && M.soft && M.soft()) && !(st2.playing && !st2.auto)) startER(0);
   }, 3e3);
-  window.__efirER = { run: () => erRun, t: () => erT, start: startER, shots: SH, pose: (t) => {
+  window.__efirER = { user: () => {
+    erWant = false;
+  }, run: () => erRun, t: () => erT, want: () => erWant, start: (t) => {
+    erWant = true;
+    return startER(t);
+  }, shots: SH, pose: (t) => {
     if (!ER) buildER();
     return erPose(t);
   }, T: () => ER && ER.T, ER: () => ER };
@@ -489,7 +552,7 @@ async function initEfir(ctx) {
     }, 12e3);
   }
   const TO = $("#efToast", root);
-  let tq = [], tbusy = false;
+  let tq = [], tbusy = false, tT = 0;
   function toast(kind, icon, head, sub) {
     tq.push({ kind, icon, head, sub });
     if (tq.length > 40) tq.shift();
@@ -506,9 +569,9 @@ async function initEfir(ctx) {
     TO.innerHTML = `<div class="ic">${n.icon}</div><div><div class="h">${esc(n.head)}</div><div class="s">${esc(n.sub || "")}</div></div>`;
     applyPos(TO);
     requestAnimationFrame(() => requestAnimationFrame(() => TO.classList.add("in")));
-    setTimeout(() => {
+    tT = setTimeout(() => {
       TO.classList.remove("in");
-      setTimeout(nextToast, 650);
+      tT = setTimeout(nextToast, 650);
     }, 5e3);
   }
   const FW = $("#efFw", root), fg = FW.getContext("2d");
@@ -610,6 +673,60 @@ async function initEfir(ctx) {
     else if (k === "3") subs(5, nm + " подарував 5 сабів", "Спільноті стало веселіше");
     else if (k === "4") raid(nm, 40 + (Math.random() * 200 | 0));
     else if (k === "5") startTrain();
+  }
+  let pzT = 0, pzS = null;
+  const PZ = ["p-toast", "p-jar", "p-train"], pzN = [];
+  function pokazEnd() {
+    clearTimeout(pzT);
+    pzN.splice(0).forEach(clearTimeout);
+    html.classList.remove(...PZ);
+    if (!pzS) return;
+    const s = pzS;
+    pzS = null;
+    Object.assign(st.jar, s.jar);
+    shown.jar = st.jar.cur;
+    Object.assign(st.subs, s.subs);
+    shown.subs = st.subs.cur;
+    Object.assign(st.top, s.top);
+    st.donors = s.donors;
+    renderJar();
+    renderSubs();
+    renderTop();
+    if (s.train) {
+      Object.assign(T, { active: false, level: 1, prog: 0, left: 0, total: 0, done: 0 });
+      renderTrain();
+    }
+  }
+  function pokaz(k) {
+    k = String(k);
+    if (!/^[1-5]$/.test(k)) return false;
+    pokazEnd();
+    clearTimeout(tT);
+    tbusy = false;
+    const rest = tq.splice(0);
+    pzS = { jar: { ...st.jar }, subs: { ...st.subs }, top: { ...st.top }, donors: { ...st.donors }, train: !T.active };
+    html.classList.add("p-toast");
+    let ms = 6400;
+    if (k === "1") {
+      html.classList.add("p-jar");
+      if (!st.jar.has) {
+        Object.assign(st.jar, { has: true, cur: Math.round(st.jar.goal * 0.42) });
+        shown.jar = st.jar.cur;
+        renderJar();
+      }
+    }
+    if (k === "5" && !T.active) {
+      html.classList.add("p-train");
+      ms = 16500;
+      startTrain();
+      [[1800, 240], [3600, 180], [5600, 420]].forEach(([t, v]) => pzN.push(setTimeout(() => trainFeed(v), t)));
+      pzN.push(setTimeout(() => {
+        if (T.active) endTrain();
+      }, 9500));
+    } else key(k);
+    tq.push(...rest);
+    pzT = setTimeout(pokazEnd, ms);
+    return true;
   }
   if (TEST) addEventListener("keydown", (e) => {
     if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[1-5]$/.test(e.key)) key(e.key);
@@ -802,6 +919,7 @@ async function initEfir(ctx) {
   window.__chatHooks = window.__chatHooks || [];
   window.__chatHooks.push((login, text, tags) => {
     tags = tags || {};
+    if (tags._test && !tags.id && String(text).charCodeAt(0) === 33) return;
     if (tags.id) {
       if (seen.has(tags.id)) return;
       seen.add(tags.id);
@@ -901,6 +1019,16 @@ async function initEfir(ctx) {
       return;
     }
     const w = ws;
+    let at = Date.now();
+    const wd = setInterval(() => {
+      if (Date.now() - at > 42e4) {
+        at = Date.now();
+        try {
+          w.close();
+        } catch {
+        }
+      }
+    }, 3e4);
     w.onopen = () => {
       retry = 0;
       w.send("CAP REQ :twitch.tv/tags twitch.tv/commands");
@@ -909,6 +1037,7 @@ async function initEfir(ctx) {
       w.send("JOIN #" + CH);
     };
     w.onmessage = (e) => {
+      at = Date.now();
       for (const l of String(e.data).split("\r\n")) if (l) {
         try {
           onLine(l, w);
@@ -918,6 +1047,7 @@ async function initEfir(ctx) {
       }
     };
     w.onclose = () => {
+      clearInterval(wd);
       setTimeout(connect, Math.min(3e4, 1500 * ++retry));
     };
     w.onerror = () => {
@@ -978,6 +1108,7 @@ async function initEfir(ctx) {
     }
     requestAnimationFrame(loop);
   })(last);
+  window.__efirJar = () => loadBrand(false);
   await loadBrand(true);
   shown.jar = st.jar.cur;
   shown.subs = st.subs.cur;
@@ -992,13 +1123,13 @@ async function initEfir(ctx) {
     let on = qs.get("chat3d") !== "0";
     if (on) {
       html.classList.add("efir-c3");
-      import("./chat3d.js?v=2212_k32e5").then((m) => m.initChat3d({ scene: ctx.scene, THREE: ctx.THREE, camera, renderer, qs, CH })).catch((e) => {
+      import("./chat3d.js?v=2312_k32f").then((m) => m.initChat3d({ scene: ctx.scene, THREE: ctx.THREE, camera, renderer, qs, CH })).catch((e) => {
         console.warn("chat3d", e);
         html.classList.remove("efir-c3");
       });
     }
   }
-  window.__efir = { toastIdle: () => !tbusy && !tq.length, test: TEST, key, donate, subs, raid, startTrain, trainFeed, endTrain, toast, fireworks, addChat, st, T, fps: () => window.__fps };
+  window.__efir = { toastIdle: () => !tbusy && !tq.length, test: TEST, key, pokaz, pokazEnd, donate, subs, raid, startTrain, trainFeed, endTrain, toast, fireworks, addChat, st, T, fps: () => window.__fps };
 }
 export {
   initEfir

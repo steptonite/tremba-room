@@ -2,7 +2,7 @@
 html.efir,html.efir body{background:#050403!important;overflow:hidden}
 html.efir.efir-obs,html.efir.efir-obs body{background:transparent!important}
 html.efir.efir-checker,html.efir.efir-checker body{background-color:#fff!important;background-image:linear-gradient(45deg,#c9c9c9 25%,transparent 25%,transparent 75%,#c9c9c9 75%),linear-gradient(45deg,#c9c9c9 25%,transparent 25%,transparent 75%,#c9c9c9 75%)!important;background-size:40px 40px!important;background-position:0 0,20px 20px!important}
-html.efir body>*:not(#efir):not(#loader):not(#bar):not(#pgM):not(#spW):not(#exitui):not(script):not(style):not(link){display:none!important}
+html.efir body>*:not(#efir):not(#loader):not(#spAsk):not(#bar):not(#pgM):not(#spW):not(#exitui):not(script):not(style):not(link){display:none!important}
 html.efir #toast,html.efir #skip{display:none!important}
 #efir{position:fixed;left:50%;top:50%;width:1920px;height:1080px;transform-origin:50% 50%;font-family:"Fixel",system-ui,-apple-system,"Segoe UI",sans-serif;color:rgba(255,255,255,.96);-webkit-font-smoothing:antialiased;z-index:5}
 #efir *{box-sizing:border-box}
@@ -132,7 +132,7 @@ html.efir #toast,html.efir #skip{display:none!important}
 #efChat .row,#efChat .hd,#efChat #efChatSt{text-shadow:0 0 3px #000,0 0 3px #000,0 1px 2px #000,0 2px 8px rgba(0,0,0,.9)}
 #efChat .hd{color:rgba(255,255,255,.8)}
 
-html.efir:not(.w-jar):not(.w-all) #efJar,html.efir:not(.w-train):not(.w-all) #efTrain{display:none!important}
+html.efir:not(.w-jar):not(.w-all):not(.p-jar) #efJar,html.efir:not(.w-train):not(.w-all):not(.p-train) #efTrain{display:none!important}
 
 #efSubs.off,#efTop.off{display:none!important}
 
@@ -210,7 +210,8 @@ html.efir.efir-obs #efir .cam .nm{display:none}
 #efDemoB:hover,#efDemoB.on{opacity:.95}#efDemoB.on{background:rgba(255,154,46,.5)}
 
 
-html.efir:not(.mt) #efTrain,html.efir:not(.ty) #efJar,html.efir:not(.ty) #efSubs,html.efir:not(.ty) #efTop,html.efir:not(.ty) #efToast{display:none!important}
+html.efir:not(.mt):not(.p-train) #efTrain,html.efir:not(.ty):not(.p-jar) #efJar,html.efir:not(.ty) #efSubs,html.efir:not(.ty) #efTop,html.efir:not(.ty):not(.p-toast) #efToast{display:none!important}
+
 html.efir-chat-off #efChat{display:none!important}
 #efir .cam .lbl,#efir .cam .nm{display:none!important}
 
@@ -223,3 +224,6 @@ html.efir-chat-off #efChat{display:none!important}
 #efChat .em{width:1.6em;height:1.6em;object-fit:contain;margin:-.3em 2px;vertical-align:middle;flex:none}
 #efChat .bd{object-fit:contain;flex:none}
 @media (prefers-reduced-motion:reduce){#efChat .ro,#efChat .ro.in,#efChat .ro.out{transition:none}}
+
+
+html.efir.obs #spAsk,html.efir-obs #spAsk{display:none!important}

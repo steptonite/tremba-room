@@ -12,7 +12,7 @@ const yawTo = (f, t) => ({ yaw: Math.atan2(-(t.x - f.x), -(t.z - f.z)), pitch: M
 const BDAY = /(^|[^а-яіїєґa-z])(з\s*др|з\s*днем|вітаю|hb|happy\s*birthday|bday)([^а-яіїєґa-z]|$)|🎂|🍰/i;
 const PALN = ["#ff6a3d", "#1e90ff", "#2ecc71", "#daa520", "#ff69b4", "#9acd32", "#00ced1", "#b57cff"];
 import * as GEO_ from "./gift_geo.js";
-import { snd } from "./sound.js";
+import { snd } from "./sound.js?v=2312_k32f";
 function createGift(C) {
   const { THREE, scene, camera, scr, qs, stage } = C;
   const WUP = new THREE.Vector3(0, 1, 0);

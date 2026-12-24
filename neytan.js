@@ -1136,9 +1136,9 @@ async function initNeytan(ctx) {
   }
   (window.__chatHooks = window.__chatHooks || []).push((login, text) => {
     try {
-      if (!S || !S.ready || S.out) return;
+      if (!S || !S.ready) return;
       const k = parseCmd(text);
-      if (!k) return;
+      if (!k || S.out && k !== "come") return;
       const nm = String(login || "?");
       if (st.name === "nout") {
         if (!graced()) {

@@ -47,7 +47,129 @@ const flagGet = (n, on, off) => {
   const v = qs.get(n);
   return off === "0" ? v !== "0" : on === "1" ? v === "1" : qs.has(n) && v !== "0";
 };
-const reloadWith = (n, v) => {
+const askHide = () => {
+  const e = document.getElementById("spAsk");
+  if (e) e.remove();
+};
+const ask = (why, go) => {
+  askHide();
+  const box = document.createElement("div");
+  box.id = "spAsk";
+  box.setAttribute("role", "alertdialog");
+  box.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:2147483000;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;padding:12px 16px;border-radius:14px;background:rgba(20,18,24,.94);color:#fff;font:600 14px/1.35 Fixel,system-ui,sans-serif;border:1px solid rgba(255,154,46,.7);pointer-events:auto";
+  const t = document.createElement("span");
+  t.textContent = why;
+  box.appendChild(t);
+  for (const [n, f, bg] of [["Перезавантажити зараз", () => {
+    askHide();
+    go();
+  }, "#ff9a2e"], ["Не зараз", askHide, "#4a4650"]]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = n;
+    b.style.cssText = "border:0;border-radius:10px;padding:10px 14px;min-height:40px;cursor:pointer;font:inherit;color:#fff;background:" + bg;
+    b.onclick = (e) => {
+      e.stopPropagation();
+      f();
+    };
+    box.appendChild(b);
+  }
+  for (const ev of ["pointerdown", "click"]) box.addEventListener(ev, (e) => e.stopPropagation());
+  document.body.appendChild(box);
+};
+window.__askReload = ask;
+const urlSet = (n, v) => {
+  const u = new URL(location.href);
+  if (v == null) u.searchParams.delete(n);
+  else u.searchParams.set(n, v);
+  history.replaceState(history.state, "", u);
+};
+const camState = () => {
+  const K = window.__kamStop;
+  let s = {};
+  try {
+    s = Object.assign({}, K && K.state && K.state());
+  } catch {
+  }
+  if (s.stoit === void 0) {
+    s.stoit = !!(K && K.holding && K.holding());
+    let m = {};
+    try {
+      m = window.__monitor.state();
+    } catch {
+    }
+    s.misce = m.active ? "Монітор " + m.n : K && K.held && K.held() ? "Своє місце" : null;
+  }
+  return s;
+};
+const camLocked = () => {
+  const s = camState();
+  return !!(s.stoit || s.misce);
+};
+const camFree = () => {
+  const K = window.__kamStop;
+  if (K && K.release) K.release({ noRestore: true });
+};
+const camPick = (n) => {
+  const M = window.__camMode;
+  if (!M) return false;
+  if (camLocked()) camFree();
+  else if (String(M.get()) === String(n)) return true;
+  return M.set(+n);
+};
+window.__camState = camState;
+window.__camFree = camFree;
+window.__camPick = camPick;
+const lsOff = (k) => {
+  try {
+    return localStorage.getItem(k) === "1";
+  } catch {
+    return false;
+  }
+};
+const subsApply = () => {
+  if (!document.getElementById("spHideCss")) {
+    const st = document.createElement("style");
+    st.id = "spHideCss";
+    st.textContent = "html.nosubs #efSubs{display:none!important}";
+    document.head.appendChild(st);
+  }
+  html.classList.toggle("nosubs", lsOff("sp_nosubs"));
+};
+const brandGroup = () => {
+  try {
+    return window.__app.scene.getObjectByName("brandLayer");
+  } catch {
+    return null;
+  }
+};
+{
+  const iv = setInterval(() => {
+    if (!document.body) return;
+    subsApply();
+    const g = brandGroup();
+    if (g) {
+      g.visible = !lsOff("sp_nobrand");
+      clearInterval(iv);
+    }
+  }, 500);
+  setTimeout(() => clearInterval(iv), 12e4);
+}
+const L_ = () => window.__live || {};
+const FL = {
+  tour: (on) => {
+    const O = window.__app.OB;
+    O.tourOn = on && !!(O.tour && O.tour.length);
+  },
+  viewers: (on) => {
+    window.__app.OB.viewers = on;
+  },
+  fps: (on) => L_().fps(on),
+  safe: (on) => L_().safe(on),
+  keys: (on) => L_().qs("keys", on ? "1" : null),
+  noavatar: (on) => L_().noavatar(on)
+};
+const reloadNow = (n, v) => {
   const u = new URL(location.href);
   if (v == null) u.searchParams.delete(n);
   else u.searchParams.set(n, v);
@@ -65,9 +187,93 @@ const reloadWith = (n, v) => {
     location.href = u.toString();
   }, 260);
 };
-const CAMN = [["диван", "!камера диван"], ["стіл", "!камера стіл"], ["стелаж", "!камера стелаж"], ["двері", "!камера двері"], ["екран", "!камера екран"], ["кімната", "!камера кімната"]];
+const reloadWith = (n, v, why) => ask(why || "Зміна запрацює після перезавантаження сторінки.", () => reloadNow(n, v));
+function makeKarta(env) {
+  const SW = /swiftshader|llvmpipe|software|softpipe|microsoft basic|mesa offscreen|lavapipe/i;
+  const short = (raw) => {
+    let s = String(raw || "").trim();
+    const a = /^ANGLE \((.*)\)$/.exec(s);
+    if (a) {
+      const vk = /Vulkan\s+[\d.]+\s*\((.*)\)[^)]*$/.exec(a[1]);
+      if (vk) s = vk[1];
+      else {
+        const parts = [];
+        let d = 0, from = 0;
+        for (let i = 0; i < a[1].length; i++) {
+          const c = a[1][i];
+          if (c === "(") d++;
+          else if (c === ")") d--;
+          else if (c === "," && !d) {
+            parts.push(a[1].slice(from, i));
+            from = i + 1;
+          }
+        }
+        parts.push(a[1].slice(from));
+        s = parts.length > 1 ? parts[1] : parts[0];
+      }
+    }
+    return s.replace(/ANGLE Metal Renderer:\s*/i, "").replace(/\s*\(0x[0-9a-f]+\)/gi, "").replace(/\((R|TM)\)/gi, "").replace(/\s*(Direct3D|D3D\d).*$/i, "").replace(/\/(PCIe|SSE2).*$/i, "").replace(/\s*\((radeonsi|LLVM|Subzero)\b.*$/i, "").replace(/\s*OpenGL Engine/i, "").replace(/,\s*or similar\s*$/i, "").replace(/^(\S+) \1 /, "$1 ").replace(/\s+/g, " ").trim();
+  };
+  const isSw = (raw) => SW.test(String(raw || ""));
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const current = () => env.win.__gpuNow || env.win.__gpu && env.win.__gpu.renderer || "";
+  const saved = () => {
+    const v = env.ls("sp_gpu");
+    return v === "low-power" || v === "high-performance" ? v : "auto";
+  };
+  let two = null;
+  const ask1 = (powerPreference) => {
+    try {
+      const c = env.doc.createElement("canvas");
+      c.width = c.height = 1;
+      const g = c.getContext("webgl2", { powerPreference }) || c.getContext("webgl", { powerPreference });
+      if (!g) return "";
+      const e = g.getExtension("WEBGL_debug_renderer_info"), r = String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER) || "");
+      const x = g.getExtension("WEBGL_lose_context");
+      if (x) x.loseContext();
+      return r;
+    } catch (_) {
+      return "";
+    }
+  };
+  const style = () => {
+    try {
+      if (env.doc.getElementById("kartaCss")) return;
+      const s = env.doc.createElement("style");
+      s.id = "kartaCss";
+      s.textContent = '.spg button[data-k^="Відеокарта:"]{white-space:normal;overflow-wrap:anywhere;max-width:100%;min-width:0;text-align:left}';
+      env.doc.head.appendChild(s);
+    } catch (_) {
+    }
+  };
+  const probe = () => {
+    if (two !== null || isSw(current())) return;
+    const h = ask1("high-performance"), l = ask1("low-power"), H = short(h), L = short(l);
+    two = H && L && H !== L && !isSw(h) && !isSw(l) ? [H, L] : false;
+    if (two) style();
+  };
+  const set = (v) => {
+    if (v === saved()) return;
+    env.ls("sp_gpu", v);
+    if ((v === "low-power" ? "low-power" : "high-performance") === (env.win.__gpuPref || "high-performance")) return env.askHide();
+    env.ask("Відеокарта зміниться після перезавантаження сторінки.");
+  };
+  const info = (h) => ({ t: "info", l: '<div style="overflow-wrap:anywhere;min-width:0">' + h + "</div>" });
+  const rows = () => {
+    const raw = current(), sw = isSw(raw);
+    const name = sw ? "процесор (відеокарта вимкнена в браузері)" : short(raw) || "браузер не назвав";
+    const out = [info('<b style="color:#f0e4cf">Зараз малює:</b> ' + esc(name))];
+    if (sw) out.push(info("Щоб увімкнути відеокарту: налаштування браузера → «Система» → апаратне прискорення."));
+    else if (two) out.push({ t: "seg", l: "Відеокарта", o: [["Авто", "auto"], [esc(two[0]), "high-performance"], [esc(two[1]), "low-power"]], get: saved, set });
+    else if (two === false && /Windows/i.test(env.ua())) out.push(info("Браузер дає сайту одну карту. Якщо в комп'ютері їх дві: Параметри Windows → Дисплей → Графіка → вибери браузер (для трансляції OBS) → Висока продуктивність"));
+    return out;
+  };
+  return { short, isSw, probe, rows, set, saved };
+}
+const KARTA = makeKarta({ win: window, doc: document, ls: LS, ua: () => navigator.userAgent, askHide: () => askHide(), ask: (why) => reloadWith("nointro", "1", why) });
+const CAMN = [["диван", "!камера диван"], ["стіл", "!камера стіл"], ["стелаж", "!камера стелаж"], ["двері", "!камера двері"], ["проєктор", "!камера екран"], ["кімната", "!камера кімната"]];
 const ecfg = () => {
-  const o = { show: 1, w: 1, h: 10, sz: 1, proj: 0, gb: 30, gr: 70, ge: 55, gd: 40 };
+  const o = { show: 1, w: 2, h: 14, sz: 0, proj: 0, gb: 24, gr: 40, ge: 51, gd: 0 };
   try {
     Object.assign(o, JSON.parse(LS("ef_chat") || "{}"));
   } catch {
@@ -82,20 +288,33 @@ const ecfg = () => {
   } catch {
   }
 };
-const GLP = { liq: [30, 70, 55, 40], mat: [75, 35, 35, 50], clr: [0, 45, 40, 30] }, gls = (o) => {
+const GLP = { liq: [24, 40, 51, 0], mat: [75, 35, 35, 50], clr: [0, 45, 40, 30] }, gls = (o) => {
   LS("ef_chat", JSON.stringify(Object.assign(ecfg(), o)));
   try {
     window.__efir.c3.glass();
   } catch {
   }
 };
-const glsP = (n) => {
-  const [gb, gr, ge, gd] = GLP[n];
-  gls({ gb, gr, ge, gd });
-  refresh.forEach((f) => f());
-}, glsN = () => {
+const glsV = () => {
   const e = ecfg();
-  return Object.keys(GLP).find((n) => String(GLP[n]) === String([e.gb, e.gr, e.ge, e.gd])) || null;
+  return [e.gb, e.gr, e.ge, e.gd];
+}, glsN = () => Object.keys(GLP).find((n) => String(GLP[n]) === String(glsV())) || "own";
+const glsP = (n) => {
+  if (glsN() === "own") gls({ own: glsV() });
+  const v = n === "own" ? ecfg().own : GLP[n];
+  if (!Array.isArray(v)) {
+    try {
+      window.__kr.toast("Свого скла ще нема: посунь повзунок нижче, і воно збережеться тут", false);
+    } catch {
+    }
+  }
+  if (Array.isArray(v) && v.length === 4) gls({ gb: v[0], gr: v[1], ge: v[2], gd: v[3] });
+  refresh.forEach((f) => f());
+};
+const glsR = (o) => {
+  gls(o);
+  gls({ own: glsV() });
+  refresh.forEach((f) => f());
 };
 const c3On = () => efirOn() && !!(window.__efir.c3 && window.__efir.c3.glass);
 const efirOn = () => !!(window.__efir && html.classList.contains("efir"));
@@ -126,7 +345,6 @@ const msay = (cmd) => {
     return false;
   };
   if (!window.__monitor) return no("Монітори ще вантажаться або вимкнені (?monc=0)");
-  if (window.__cmdMode && window.__cmdMode.get() === "off") return no("Команди вимкнено: вкладка «Чат» → Усі або Лише модери");
   if (cmd === "!монітор назад" && !mst().active) return no("Камера й так не на моніторі");
   let said = null;
   K.toast = (m, ok) => {
@@ -144,10 +362,19 @@ const msay = (cmd) => {
 };
 const MKIND = [["Кліпи", "кліпи"], ["Чат", "чат"], ["Картка", "картка"], ["Гримні", "гримні"], ["Авто", "авто"]], MKV = { clips: "кліпи", chat: "чат", card: "картка", hrymni: "гримні" };
 const monCam = () => ({ t: "seg", ok: monOk, l: "Монітор", o: monList().map(([n, , s]) => [n + " · " + s, n]).concat([["наступний", "next"], ["назад", "назад"]]), get: () => mst().active ? mst().n : null, set: (v) => msay(v === "next" ? "!монітор" : "!монітор " + v), c: "!монітор N | назад" });
-const monSound = () => ({ t: "seg", ok: monOk, l: "Звук монітора", o: monList().map(([n]) => [String(n), n]).concat([["вимк", "off"]]), get: () => mst().sound || "off", set: (v) => v !== "off" ? msay("!монітор " + v + " звук on") : msay("!монітор " + (mst().sound || mst().n || 2) + " звук off"), c: "!монітор N звук on | off" });
+const monSound = () => ({ t: "seg", ok: monOk, l: "Звук монітора", vis: (v) => {
+  if (v === "off") return true;
+  const r = monList().find(([n]) => n === v);
+  try {
+    return !!r && window.__ekrany.hasVideo(r[1]);
+  } catch {
+    return false;
+  }
+}, o: monList().map(([n]) => [String(n), n]).concat([["вимк", "off"]]), get: () => mst().sound || "off", set: (v) => v !== "off" ? msay("!монітор " + v + " звук on") : msay("!монітор " + (mst().sound || mst().n || 2) + " звук off"), c: "!монітор N звук on | off" });
 const monProj = () => ({ t: "seg", ok: monOk, l: "На проєкторі", o: [["Кліпи", "кліпи"], ["Чат", "чат"], ["Картка", "картка"], ["Авто", "авто"]], get: () => mst().proj ? "кліпи" : { chat: "чат", card: "картка", auto: "авто" }[kst().canvas], set: (v) => msay("!проєктор " + v), c: "!проєктор" });
 const monShow = () => monList().map(([n, idx, s]) => ({ t: "seg", ok: monOk, l: n + " · " + s, o: MKIND, get: () => MKV[(mst().ov || {})[idx]] || "авто", set: (v) => msay("!монітор " + n + " " + v), c: "!монітор " + n + " …" }));
 const goScene = (s) => {
+  if (s === (qs.get("efir") === "1" ? "efir2" : "room")) return;
   const u = new URL(location.href);
   ["obs", "lock", "test"].forEach((k) => u.searchParams.delete(k));
   u.searchParams.set("scene", s);
@@ -155,20 +382,35 @@ const goScene = (s) => {
   else u.searchParams.delete("efir");
   location.href = u.href;
 };
+const Q0 = (() => {
+  try {
+    return localStorage.getItem("tq") || "auto";
+  } catch {
+    return "auto";
+  }
+})();
+const layRow = () => ({ t: "btns", l: "Розташувати на екрані", b: [["Редагувати", () => {
+  close();
+  if (window.__layEdit) window.__layEdit(true);
+}], ["Скинути", () => window.__layReset && window.__layReset()]], c: "!редагувати · !редагувати скинути" });
+const chSndRow = () => ({ t: "seg", l: "Звук повідомлень", o: [["Увімк", 1], ["Вимк", 0]], get: () => LS("sp_chsnd") === "1" ? 1 : 0, set: (v) => {
+  if (window.__chatSnd) window.__chatSnd(!!+v);
+  else LS("sp_chsnd", +v ? "1" : "0");
+}, c: "!чат звук on | off" });
 const TABS = [
   ["cam", "Камера", I.cam, () => [
     { t: "h", l: "Режим" },
-    { t: "seg", l: "Камера", p: "cam", o: [["Вільно", 1], ["Обліт", 2], ["За Нейтаном", 3], ["Очима Нейтана", 4]], get: () => window.__camMode && window.__camMode.get(), set: (v) => window.__camMode.set(v), c: "1 2 3 4" },
-    { t: "tog", l: "Камера стоїть", get: () => !!(window.__kamStop && window.__kamStop.holding()), set: () => say(window.__kamStop && window.__kamStop.holding() ? "!кам пуск" : "!кам стоп"), c: "!кам стоп | пуск" },
+    { t: "seg", l: "Камера", p: "cam", o: [["Вільно", 1], ["Обліт", 2], ["За Нейтаном", 3], ["Очима Нейтана", 4]], get: () => camLocked() ? null : window.__camMode && window.__camMode.get(), set: (v) => camPick(v), c: "1 2 3 4" },
+    { t: "tog", l: "Камера стоїть", get: () => !!camState().stoit, set: () => say(camState().stoit ? "!кам пуск" : "!кам стоп"), c: "!кам стоп | пуск" },
     { t: "h", l: "Куди дивитись" },
     { t: "btns", l: "Місце", b: CAMN.map(([n, c]) => [n, () => say(c)]), c: "!камера" },
     monCam(),
     { t: "btns", l: "Вид зверху", b: [["показати", () => {
       close();
-      return import("./topview.js?v=1").then((m) => m.on());
+      return import("./topview.js?v=2312_k32f").then((m) => m.on());
     }]], c: "Esc — назад" },
     { t: "h", l: "Рух" },
-    { t: "btns", l: "Крок", b: ["вперед", "назад", "вліво", "вправо"].map((d) => [d, () => say("!крок " + d + " 1")]), c: "!крок вперед 5, вправо 5" },
+    { t: "btns", l: "Крок", b: ["вперед", "назад", "вліво", "вправо", "вгору", "вниз"].map((d) => [d, () => say("!крок " + d + " 1")]), c: "!крок вперед 5, вправо 5" },
     { t: "btns", ok: () => qs.get("camcmd") !== "0", l: "Поворот", b: ["ліво", "право", "вгору", "вниз", "ближче", "далі"].map((d) => [d, () => say("!кам " + d)]), c: "!кам … N" },
     { t: "btns", l: "Політ", b: [["проліт", () => document.getElementById("bD1").click(), () => !!document.getElementById("bD1")], ["розворот", () => document.getElementById("bD2").click(), () => !!document.getElementById("bD2")], ["обліт столу", () => document.getElementById("bD3").click(), () => !!document.getElementById("bD3")], ["великий обліт", () => say("!обліт")], ["коло", () => say("!режим 5")], ["панорама", () => say("!режим 6")], ["оберт 360", () => say("!режим 7"), () => qs.get("cam360") !== "0"], ["назад", () => document.getElementById("bD4").click(), () => !!document.getElementById("bD4")], ["зупинити", () => say("!стоп")]], c: "!дрон !обліт" },
     { t: "fold", l: "Додатково", items: [
@@ -185,45 +427,31 @@ const TABS = [
       const on = !!kst().girOn;
       say(on ? "!гірлянда off" : "!гірлянда on");
     }, c: "!гірлянда" },
-    { t: "flag", l: "Вогонь", n: "fire", on: "1" },
     { t: "h", l: "Вікно" },
     { t: "tiles", ok: () => !!window.__krai, l: "За вікном", o: () => window.__krai.tiles(), get: () => window.__krai && window.__krai.get(), set: (v) => !!window.__krai && window.__krai.set(v), c: "!краєвид" },
     { t: "rng", ok: () => !!window.__krai, l: "Світло від краєвиду", min: 0, max: 100, step: 1, get: () => window.__krai ? window.__krai.strength() : 100, set: (v) => window.__krai && window.__krai.setStrength(+v), c: "0 — кімната як без краєвиду" },
     { t: "btns", ok: () => !!window.__vikno20, l: "Стулка вікна", b: [["відкрити", () => window.__vikno20 && window.__vikno20.set(true)], ["закрити", () => window.__vikno20 && window.__vikno20.set(false)]], c: "!стулка" },
-    { t: "btns", ok: () => !!window.__vikno && new URLSearchParams(location.search).get("tram") === "1", l: "Вікно", b: [["трамвай", () => window.__vikno && window.__vikno.tram()]], c: "" },
-    { t: "fold", l: "Додатково", items: [{ t: "flag", l: "3D-вікно", n: "v3d", on: "1", off: "0" }] }
+    { t: "btns", ok: () => !!window.__vikno && new URLSearchParams(location.search).get("tram") === "1", l: "Вікно", b: [["трамвай", () => window.__vikno && window.__vikno.tram()]], c: "" }
   ]],
   ["snow", "Сніг і Нейтан", I.dog, () => [
     { t: "h", l: "Погода" },
     { t: "btns", l: "Сніг", b: [["пішов сніг", () => say("!сніг")], ["назавжди", () => say("!сніг назавжди")], ["стоп", () => say("!сніг стоп")], ["струсити", () => say("!струсни")], ["кинути сніжку", () => say("!сніжка")]], c: "!сніг !сніжка" },
-    { t: "rng", l: "Скільки снігу", min: 0, max: 100, step: 1, get: () => {
+    { t: "rng", l: "Скільки снігу", min: 0, max: 100, step: 1, nt: 1, get: () => {
       try {
-        return window.__ny.snowAmount();
-      } catch {
-        return 50;
-      }
-    }, set: (v) => {
-      try {
-        window.__ny.snowAmount(+v);
-      } catch {
-      }
-    }, c: "0 — майже нічого, 50 — звичайно, 100 — завал (до 60 см)" },
-    { t: "rng", l: "Уже лежить", p: "snowlvl", min: 0, max: 3, step: 1, get: () => {
-      try {
-        return window.__ny.level();
+        return window.__ny.depth();
       } catch {
         return 0;
       }
     }, set: (v) => {
       try {
-        window.__ny.set(+v);
+        window.__ny.depth(+v);
       } catch {
       }
-    }, c: "" },
+    }, c: "0 = прибрати, 50 = по коліно, 100 = понад пів кімнати · !сніг 70" },
     { t: "btns", ok: () => !!(window.__ny && window.__ny.bliz), l: "Завірюха", b: [["завірюха", () => window.__ny && window.__ny.bliz(true)], ["тане", () => window.__ny && window.__ny.bliz(false)], ["прибрати", () => window.__ny && window.__ny.blizReset()], ["вітер: вікно", () => window.__ny && window.__ny.blizWind(1)], ["вітер: зверху", () => window.__ny && window.__ny.blizWind(0)]], c: "сніг по пояс, камера над ним" },
     { t: "h", l: "Пес" },
     { t: "btns", l: "Нейтан", b: [["покликати", () => say("!нейтан")], ["на диван", () => say("!нейтан диван")], ["у крісло", () => say("!нейтан крісло")], ["сидіти", () => say("!нейтан сидіти")], ["стрибнути", () => say("!нейтан стрибай")], ["бігай", () => say("!нейтан бігай")], ["струсись", () => say("!нейтан струсись")], ["прогнати", () => say("!геть нейтан")]], c: "!нейтан" },
-    { t: "flag", l: "Показувати в кімнаті", n: "neytan", on: "1", off: "0", live: "neytan", truth: () => !!(window.__neytan && window.__neytan.root && window.__neytan.root.visible) }
+    { t: "flag", l: "Показувати в кімнаті", n: "neytan", on: "1", off: "0", live: "neytan" }
   ]],
   ["scr", "Екрани", I.lay, () => [
     { t: "h", l: "Проєктор" },
@@ -232,23 +460,21 @@ const TABS = [
     { t: "tog", ok: () => !!window.__setNyr, l: "Відлік до Нового року", get: () => !!(window.__nyr && window.__nyr.on), set: () => window.__setNyr(!window.__nyr.on), c: "!відлік on | off" },
     /* k32c */
     { t: "fold", l: "Вигляд проєктора", items: [
-      { t: "seg", l: "Тема", o: [["Темна", "темний"], ["Ніч", "ніч"], ["Прозора", "скло"]], get: () => (kst().bg || {}).m, set: (v) => say("!фон " + v), c: "!фон" },
+      { t: "seg", l: "Тема", o: [["Темна", "темний"], ["Ніч", "ніч"], ["Прозора", "скло"]], get: () => ({ "": "ніч", dark: "темний", glass: "скло" })[(kst().bg || {}).m || ""], set: (v) => say("!фон " + v), c: "!фон" },
       { t: "color", l: "Свій колір фону", set: (v) => say("!фон " + v), c: "!фон #hex" },
       { t: "rng", l: "Розмір шрифту", p: "chatkk", min: 0.6, max: 2, step: 0.1, get: () => window.__chatKk || 1, set: (v) => {
         window.__chatKk = +v;
         window.__chatScale && window.__chatScale(+v);
       }, c: "" },
-      { t: "flag", l: "Сховати аватарку на картці", n: "noavatar", on: "1" },
-      { t: "btns", l: "Розкладка", b: [["редагувати", () => {
-        close();
-        say("!редагувати");
-      }], ["скинути", () => say("!скинути")]], c: "!редагувати" }
+      { t: "flag", l: "Сховати аватарку на картці", n: "noavatar", on: "1" }
     ] },
     { t: "h", l: "Монітори на столі" },
     ...monShow(),
     monSound()
   ]],
   ["chat", "Чат", I.chat, () => [
+    layRow(),
+    chSndRow(),
     { t: "h", l: "Хто керує" },
     { t: "seg", l: "Команди з чату", p: "cmd", o: [["Усі", "all"], ["Лише модери", "mods"], ["Вимкнено", "off"]], get: () => window.__cmdMode && window.__cmdMode.get(), set: (v) => window.__cmdMode && window.__cmdMode.set(v), c: "!команди усі | модери | вимк" },
     { t: "h", l: "Розмір" },
@@ -256,16 +482,16 @@ const TABS = [
     { t: "h", l: "Чат в ефірі" },
     { t: "info", ok: () => !efirOn(), l: "Вигляд чату в ефірі з'явиться тут, коли ввімкнений «Ефір 2×2» (вкладка «Ефір»)." },
     { t: "tog", ok: efirOn, l: "Наш чат в ефірі", get: () => !!ecfg().show, set: () => esave("show", ecfg().show ? 0 : 1), c: "вимкни, якщо лишаєте свій Twitch-чат" },
-    { t: "seg", ok: efirOn, l: "Де чат", o: [["Ліво", "ліво"], ["Центр", "центр"], ["Право", "право"]], get: () => null, set: (v) => say("!чат " + v), c: "!чат" },
+    { t: "seg", ok: efirOn, l: "Де чат", o: [["Ліво", "ліво"], ["Центр", "центр"], ["Право", "право"]], get: () => ({ "-1": "ліво", 0: "центр", 1: "право" })[window.__chatSide ?? -1], set: (v) => say("!чат " + v.toLowerCase()), c: "!чат" },
     { t: "seg", ok: efirOn, l: "Ширина", o: [["Вузький", 0], ["Середній", 1], ["Широкий", 2]], get: () => ecfg().w, set: (v) => esave("w", v), c: "" },
     { t: "seg", ok: efirOn, l: "Висота", o: [["6 рядків", 6], ["10", 10], ["14", 14], ["20", 20]], get: () => ecfg().h, set: (v) => esave("h", v), c: "" },
     { t: "seg", ok: efirOn, l: "Текст", o: [["Менший", 0], ["Звичайний", 1], ["Більший", 2]], get: () => ecfg().sz, set: (v) => esave("sz", v), c: "" },
-    { t: "seg", ok: c3On, l: "Скло чату", o: [["Рідке", "liq"], ["Матове", "mat"], ["Прозоре", "clr"]], get: glsN, set: glsP, c: "" },
+    { t: "seg", ok: c3On, l: "Скло чату", o: [["Рідке", "liq"], ["Матове", "mat"], ["Прозоре", "clr"], ["Своє", "own"]], get: glsN, set: glsP, c: "" },
     { t: "fold", ok: c3On, l: "Скло: точно", items: [
-      { t: "rng", ok: c3On, l: "Заломлення", min: 0, max: 100, step: 1, get: () => ecfg().gr, set: (v) => gls({ gr: +v }), c: "" },
-      { t: "rng", ok: c3On, l: "Ширина краю", min: 0, max: 100, step: 1, get: () => ecfg().ge, set: (v) => gls({ ge: +v }), c: "" },
-      { t: "rng", ok: c3On, l: "Мутність", min: 0, max: 100, step: 1, get: () => ecfg().gb, set: (v) => gls({ gb: +v }), c: "" },
-      { t: "rng", ok: c3On, l: "Затемнення", min: 0, max: 100, step: 1, get: () => ecfg().gd, set: (v) => gls({ gd: +v }), c: "більше = текст чіткіший" }
+      { t: "rng", ok: c3On, l: "Заломлення", min: 0, max: 100, step: 1, get: () => ecfg().gr, set: (v) => glsR({ gr: +v }), c: "" },
+      { t: "rng", ok: c3On, l: "Ширина краю", min: 0, max: 100, step: 1, get: () => ecfg().ge, set: (v) => glsR({ ge: +v }), c: "" },
+      { t: "rng", ok: c3On, l: "Мутність", min: 0, max: 100, step: 1, get: () => ecfg().gb, set: (v) => glsR({ gb: +v }), c: "" },
+      { t: "rng", ok: c3On, l: "Затемнення", min: 0, max: 100, step: 1, get: () => ecfg().gd, set: (v) => glsR({ gd: +v }), c: "більше = текст чіткіший" }
     ] },
     { t: "h", l: "Перевірка" },
     { t: "tog", l: "Тестовий чат", get: () => !!(window.__chatStub && window.__chatStub.on), set: () => import("./chat_zaglushka.js?v=1").then((m) => m.toggle()), c: "вигадані повідомлення для перевірки вигляду; у Twitch нічого не шле" },
@@ -276,6 +502,7 @@ const TABS = [
     }, c: "" }
   ]],
   ["ev", "Ефір", I.ev, () => [
+    layRow(),
     { t: "h", l: "Сцена" },
     { t: "seg", l: "Що на екрані", o: [["Кімната", "room"], ["Ефір 2×2", "efir2"]], get: () => efirOn() ? "efir2" : "room", set: (v) => {
       goScene(v);
@@ -301,18 +528,24 @@ const TABS = [
       });
       alert("Скопійовано. Додай як Browser Source 1920×1080:\n" + t.split("#")[0] + (t.includes("#s=") ? "\n(разом із твоїми налаштуваннями)" : "") + "\nНе вмикай “Вимикати джерело, коли воно не видиме” і “Оновити браузер, коли сцена стає активною”: кімната засинає сама й прокидається одразу.\nВ інші сцени додавай це саме джерело, а не нове.");
     } },
-    { t: "btn", ok: () => ["lock", "obs", "test"].some((k) => qs.has(k)), l: "Вийти зі спеціального режиму", v: "Вийти", f: () => {
+    { t: "btn", ok: () => ["lock", "obs", "test"].some((k) => qs.has(k)), l: "Вийти зі спеціального режиму", v: "Вийти", f: () => ask("Вийти зі спеціального режиму (сторінка відкриється заново)?", () => {
       const u = new URL(location.href);
       ["efir", "scene", "lock", "obs", "test"].forEach((k) => u.searchParams.delete(k));
       location.href = u.href;
-    } },
+    }) },
     { t: "h", l: "Показати подію" },
     { t: "info", ok: () => !efirOn(), l: "Події запускаються в сцені «Ефір 2×2»: увімкни її вище." },
-    { t: "btns", ok: efirOn, l: "Подія", b: [["Донат у банку", "1"], ["Підписка", "2"], ["Гіфт 5 сабів", "3"], ["Рейд", "4"], ["Мані трейн", "5"]].map(([n, k]) => [n, () => window.__efir.key(k)]), c: "" },
+    { t: "btns", ok: efirOn, l: "Подія", b: [["Донат у банку", "1"], ["Підписка", "2"], ["Гіфт 5 сабів", "3"], ["Рейд", "4"], ["Мані трейн", "5"]].map(([n, k]) => [n, () => window.__efir.pokaz(k)]), c: "показує на екрані кілька секунд і прибирає" },
     { t: "h", l: "На екрані" },
-    { t: "jar", l: "Збір у банці" },
-    { t: "flag", l: "Лічильник підписників", n: "subs", on: "1" },
-    { t: "flag", l: "Підпис-бренд", n: "brand", on: "1" },
+    { t: "jar", ok: efirOn, l: "Збір у банці" },
+    { t: "tog", ok: efirOn, l: "Лічильник підписників", get: () => !lsOff("sp_nosubs"), set: () => {
+      LS("sp_nosubs", lsOff("sp_nosubs") ? "0" : "1");
+      subsApply();
+    } },
+    { t: "tog", ok: () => !!brandGroup(), l: "Підпис-бренд", get: () => !lsOff("sp_nobrand"), set: () => {
+      LS("sp_nobrand", lsOff("sp_nobrand") ? "0" : "1");
+      brandGroup().visible = !lsOff("sp_nobrand");
+    } },
     { t: "memo", ok: () => new URLSearchParams(location.search).get("mem") === "1", l: "Запис «пам'ятаю»" }
   ]],
   ["site", "Сайт", I.gear, () => [
@@ -326,30 +559,46 @@ const TABS = [
         return "auto";
       }
     }, set: (v) => {
+      let c = "auto";
+      try {
+        c = localStorage.getItem("tq") || "auto";
+      } catch {
+      }
+      const boot = qs.get("q") || (qs.get("low") === "1" ? "low" : null);
+      if (v === (boot || c)) return;
       try {
         localStorage.setItem("tq", v);
         localStorage.removeItem("hi_try");
       } catch {
       }
-      reloadWith("q", null);
+      if (!boot && v === Q0) return askHide();
+      urlSet("q", null);
+      urlSet("low", null);
+      reloadWith("q", null, "Якість зміниться після перезавантаження (інший файл кімнати).");
     }, c: "сторінка перезавантажиться", rl: 1 },
+    ...KARTA.rows(),
     { t: "seg", l: "Плавність", o: [["Авто", "auto"], ["30", "30"], ["60", "60"]], get: () => {
       const v = LS("sp_fps");
       return v === "30" || v === "60" ? v : "auto";
     }, set: (v) => {
       LS("sp_fps", v);
     }, c: "Авто: 60 кадрів у вікні, 30 в OBS і коли вікно не активне" },
-    { t: "tog", l: "Звук сайту", get: () => LS("sp_snd") === "1" || qs.get("snd") === "1", set: () => {
-      LS("sp_snd", LS("sp_snd") === "1" ? "0" : "1");
-      reloadWith("snd", LS("sp_snd") === "1" ? "1" : "0");
-    }, c: "сторінка перезавантажиться", rl: 1 },
+    { t: "tog", l: "Звук сайту", get: () => {
+      const q = new URLSearchParams(location.search).get("snd");
+      return q === "1" || q !== "0" && LS("sp_snd") === "1";
+    }, set: () => {
+      const q = new URLSearchParams(location.search).get("snd"), on = !(q === "1" || q !== "0" && LS("sp_snd") === "1");
+      LS("sp_snd", on ? "1" : "0");
+      urlSet("snd", null);
+      window.dispatchEvent(new CustomEvent("sndset", { detail: on }));
+    } },
     { t: "btn", l: "Повний екран", v: "Увімк/вимк", f: () => {
       document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {
       });
     } },
     { t: "h", l: "Пам'ять" },
     { t: "info", l: "Усе, що міняєш тут, запам'ятовується в цьому браузері. Для OBS скопіюй посилання." },
-    { t: "btn", l: "Скинути всі налаштування", v: "Скинути", f: () => {
+    { t: "btn", l: "Скинути всі налаштування", v: "Скинути", f: () => ask("Скинути всі налаштування й почати з чистої сторінки? Якість не зміниться.", () => {
       window.__zber && window.__zber.wipe();
       for (const k of ["kr_lay", "kr_state", "sp_snd", "sp_mode", "ef_jar"]) {
         try {
@@ -357,14 +606,16 @@ const TABS = [
         } catch {
         }
       }
-      location.href = location.pathname + "?nointro=1&start=0";
-    }, c: "" },
+      const q = new URLSearchParams(location.search), z = ["scene", "efir"].filter((k) => q.has(k)).map((k) => "&" + k + "=" + encodeURIComponent(q.get(k))).join("");
+      location.href = location.pathname + "?nointro=1&start=0" + z;
+    }), c: "" },
     { t: "fold", l: "Службове", items: [
       { t: "flag", l: "Лічильник fps", n: "fps", on: "1" },
       { t: "flag", l: "Безпечна зона (затемнення країв)", n: "safe", on: "1" },
-      { t: "flag", l: "Клавіші команд на екрані", n: "keys", on: "1" },
-      { t: "flag", l: "Глядачі (viewers)", n: "viewers", on: "1" },
-      { t: "flag", l: "Автоматична черга (autoq)", n: "autoq", on: "1" }
+      { t: "flag", ok: () => curMode() === "obs", l: "Клавіші команд на екрані", n: "keys", on: "1" },
+      { t: "flag", ok: () => curMode() === "obs", l: "Глядачі (viewers)", n: "viewers", on: "1" },
+      { t: "flag", l: "Автоматична черга (autoq)", n: "autoq", on: "1" },
+      { t: "flag", l: "3D-вікно", n: "v3d", on: "1", off: "0" }
     ] }
   ]]
 ];
@@ -380,10 +631,11 @@ if (qs.get("cmdtab") !== "0") TABS.push(["cmds", "Команди", I.q, () => [
   CM("!дрон", "проліт дрона по кімнаті", "!дрон"),
   ...qs.get("mem") === "1" ? [CM("!пам'ятаю <текст>", "фраза на екрані, раз на 60 с з ніка", "!пам'ятаю привіт")] : [],
   { t: "h", l: "Модератори й стример" },
-  CM("!камера <місце>", "диван, стіл, стелаж, двері, екран, кімната, нейтан, очима", "!камера диван"),
+  CM("!камера <місце>", "диван, стіл, стелаж, двері, проєктор, кімната, нейтан, очима", "!камера диван"),
   CM("!обліт", "великий обліт кімнати", "!обліт"),
-  CM("!стоп", "камера завмирає на місці, обліт теж; те саме, що !кам стоп", "!стоп"),
-  CM("!крок вперед 5, вправо 5", "камера робить кроки", "!крок вперед 5, вправо 5", kamOk),
+  CM("!стоп", "камера завмирає на місці, обліт теж; те саме, що !кам стоп або !заморозка", "!стоп"),
+  /* dribne 2312 */
+  CM("!крок вперед 5, вправо 5", "камера робить кроки; !рух працює так само", "!крок вперед 5, вправо 5", kamOk),
   CM("!кам стоп", "камера стоїть", "!кам стоп"),
   CM("!кам пуск", "камера знову вільна", "!кам пуск"),
   CM("!кам жива on | off", "легке зависання", "!кам жива on"),
@@ -396,7 +648,7 @@ if (qs.get("cmdtab") !== "0") TABS.push(["cmds", "Команди", I.q, () => [
   CM("!монітор N звук on | off", "звук монітора N", "!монітор 2 звук off", monOk),
   CM("!проєктор кліпи | чат | картка | авто", "що на проєкторі", "!проєктор авто", monOk),
   CM("!полотно картка | чат | авто", "що на проєкторі, без кліпів", "!полотно авто"),
-  CM("!краєвид <слово>", "за вікном: " + (window.__krai && window.__krai.slova ? window.__krai.slova() : "майдан, двір, софія, кіт, кити, борщ, космос, фламінго, альпи, світанок, захід, шанхай, площа"), "!краєвид кіт", kraiOk),
+  CM("!краєвид <слово>", "за вікном: " + (window.__krai && window.__krai.slova ? window.__krai.slova() : "двір, софія, кіт, кити, борщ, космос, фламінго, альпи, світанок, захід, шанхай, площа"), "!краєвид кіт", kraiOk),
   CM("!краєвид крінж", "випадковий із п'яти: кіт, кити, борщ, космос, фламінго", "!краєвид крінж", kraiOk),
   CM("!краєвид далі", "наступний краєвид", "!краєвид далі", kraiOk),
   CM("!день | !вечір | !ніч", "освітлення", "!вечір"),
@@ -404,6 +656,7 @@ if (qs.get("cmdtab") !== "0") TABS.push(["cmds", "Команди", I.q, () => [
   CM("!стулка", "відчинити чи зачинити вікно", "!стулка"),
   CM("!струсни", "снігова куля", "!струсни"),
   CM("!сніг назавжди | стоп | 0–3 | авто", "скільки снігу", "!сніг авто"),
+  CM("!сніг 4–100", "засипати кімнату: 100 найбільше, !сніг 0 прибирає", "!сніг 40"),
   CM("!сніг вікно | зверху", "звідки вітер у завірюху", "!сніг вікно"),
   CM("!нейтан диван | крісло | стрибай", "пес стрибає на місце", "!нейтан диван"),
   CM("!відлік on | off", "плашка до Нового року", "!відлік on"),
@@ -411,7 +664,8 @@ if (qs.get("cmdtab") !== "0") TABS.push(["cmds", "Команди", I.q, () => [
   CM("!чат ліво | центр | право", "де чат в ефірі", "!чат центр"),
   CM("!чат- !чат+", "розмір чату", "!чат+"),
   CM("!команди", "список команд на екрані; !команди усі | модери | вимк міняє, хто керує", "!команди"),
-  CM("!редагувати", "пересунути плашки", "!редагувати"),
+  CM("!редагувати", "пересунути плашки; !редагувати скинути — місця як були", "!редагувати"),
+  CM("!чат звук on | off", "звук повідомлень чату", "!чат звук off"),
   CM("!скинути", "усе як було", "!скинути"),
   { t: "info", l: "Клавіші: 1–4 камера, H сховати, кома відкриває це вікно." }
 ]]);
@@ -517,7 +771,11 @@ function build() {
           if (okf && !okf()) continue;
           const b = el("button", "spb", n);
           b.dataset.k = it.l + ":" + n;
-          b.onclick = () => run(b, f);
+          b.onclick = () => run(b, () => {
+            const r = f();
+            if (r !== false && window.__zber) window.__zber.val(it, null, row);
+            return r;
+          });
           ctl.appendChild(b);
         }
       } else if (it.t === "tog" || it.t === "flag") {
@@ -529,7 +787,10 @@ function build() {
           const nv = !get();
           LV[it.n] = nv;
           window.__zber && window.__zber.flag(it.n, nv ? it.on : it.off, it);
-          if (nv && !window.__neytan && qs.get(it.n) === "0") return reloadWith(it.n, null);
+          if (nv && !window.__neytan && qs.get(it.n) === "0") {
+            urlSet(it.n, null);
+            return L_().neytanLoad();
+          }
           try {
             window.__live[it.live](nv);
           } catch (e) {
@@ -537,11 +798,18 @@ function build() {
             return false;
           }
         } : () => {
-          const nv = flagGet(it.n, it.on, it.off) ? it.off != null ? it.off : null : it.on;
+          const on = !get(), nv = on ? it.on : it.off != null ? it.off : null;
           window.__zber && window.__zber.flag(it.n, nv, it);
+          if (FL[it.n]) {
+            LV[it.n] = on;
+            urlSet(it.n, nv);
+            FL[it.n](on);
+            return;
+          }
+          LV[it.n] = on;
           reloadWith(it.n, nv);
         };
-        if (it.t === "flag" && !it.live) lab.appendChild(el("small", "", "сторінка перезавантажиться"));
+        if (it.t === "flag" && !it.live && !FL[it.n]) lab.appendChild(el("small", "", "запитає про перезавантаження"));
         b.onclick = () => {
           run(b, set);
           setTimeout(upd, 150);
@@ -580,6 +848,9 @@ function build() {
             c = it.get();
           } catch {
           }
+          if (it.vis) bs.forEach(([b, v]) => {
+            b.style.display = it.vis(v) ? "" : "none";
+          });
           bs.forEach(([b, v]) => b.classList.toggle("on", c != null && String(c) === String(v)));
         };
         upd();
@@ -638,6 +909,9 @@ function build() {
             c = it.get();
           } catch {
           }
+          if (it.vis) bs.forEach(([b, v]) => {
+            b.style.display = it.vis(v) ? "" : "none";
+          });
           bs.forEach(([b, v]) => b.setAttribute("aria-pressed", String(c === v)));
         };
         upd();
@@ -678,7 +952,7 @@ function build() {
         b.dataset.k = it.l;
         b.onclick = () => run(b, () => {
           LS("ef_jar", JSON.stringify({ title: t1.value.trim(), goal: +g1.value || 0, url: u1.value.trim() }));
-          setTimeout(() => location.reload(), 200);
+          if (window.__efirJar) window.__efirJar();
         });
         lab.appendChild(el("small", "", "QR з'являється лише коли задано справжнє посилання https://"));
         ctl.append(t1, g1, u1, b);
@@ -723,6 +997,7 @@ function build() {
   };
   const tab = TABS.find((t) => t[0] === cur) || TABS[0];
   if (H3) H3.textContent = spNorm(SPQ) ? "Пошук" : tab[1];
+  if (!spNorm(SPQ) && tab[0] === "site") KARTA.probe();
   if (!spNorm(SPQ)) return addRows(tab[3]());
   const found = spFind(SPQ);
   for (const [name, rows] of found) {
@@ -1006,7 +1281,22 @@ html:not(.obs) #hud .tog,html:not(.obs) #hud .rail,html:not(.obs) #hud .rail~.nt
     const L = window.__live = window.__live || {};
     L.neytan = (on) => {
       const N = window.__neytan;
-      if (N && N.root) N.root.visible = !!on;
+      if (!N || !N.root) return;
+      if (!N.off) {
+        N.root.visible = !!on;
+        return;
+      }
+      if (!on) {
+        if (!N.__hid) {
+          N.__hid = 1;
+          N.__was = N.root.visible;
+        }
+        N.off(true);
+      } else if (N.__hid) {
+        N.__hid = 0;
+        N.off(false);
+        N.root.visible = N.__was;
+      }
     };
     L.door3d = (on) => {
       const g = window.__door && window.__door.D && window.__door.D.group;

@@ -1,7 +1,7 @@
 function initChat3d({ scene, THREE, camera, renderer, qs, CH }) {
   const LH = 46, BD = 30, EH = 38, FF = '"Fixel",system-ui,-apple-system,"Segoe UI",sans-serif', LAT = qs.get("chatlat") === "1";
   const WS = [640, 832, 1024], HS = [6, 10, 14, 20], SZ = [0.85, 1, 1.25];
-  let cfg = { show: 1, w: 1, h: 10, sz: 1, proj: 0, gb: 30, gr: 70, ge: 55, gd: 40 }, W = 832, H = 530, FS = 33, PAD = 52, cap = 10;
+  let cfg = { show: 1, w: 2, h: 14, sz: 0, proj: 0, gb: 24, gr: 40, ge: 51, gd: 0 }, W = 832, H = 530, FS = 33, PAD = 52, cap = 10;
   const readCfg = () => {
     try {
       Object.assign(cfg, JSON.parse(localStorage.getItem("ef_chat") || "{}"));
@@ -324,7 +324,7 @@ function initChat3d({ scene, THREE, camera, renderer, qs, CH }) {
       float R = uBl * mix(1., .22, smoothstep(0., .75, u)); vec2 fc = gl_FragCoord.xy, ds = d * uK; vec3 bgc;
       bgc = frosted(fc, R, ds, u > .02 ? .075 * uG.y * step(8., float(uN)) : 0.);
       float l = dot(bgc, vec3(.299, .587, .114)); bgc = max(vec3(0.), mix(vec3(l), bgc, 1.2)) * (1. + .10 * u);
-      float at = a * mix(1., .30, smoothstep(.15, .95, u) * (1. - smoothstep(.0, .5, uFrost) * .5));
+      float at = a; /* N707: темнить усю плашку рівно, з фаскою */
       col = mix(bgc, col, at) + (s0 * (1. - at)); a = 1.; }
     vec4 t = texture2D(uMap, vUv);
     col = mix(col, t.rgb, t.a); a = max(a, t.a);
@@ -389,7 +389,7 @@ function initChat3d({ scene, THREE, camera, renderer, qs, CH }) {
       v = Number(v);
       return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) / 100 : d;
     };
-    mat.uniforms.uG.value.set(f(p[0], 0.3), f(p[1], 0.7), 16 + 104 * f(p[2], 0.55), 0.9 * f(p[3], 0.4));
+    mat.uniforms.uG.value.set(f(p[0], 0.3), f(p[1], 0.7), 16 + 104 * f(p[2], 0.51), 0.9 * f(p[3], 0));
   }
   function grabBg() {
     guard();
@@ -463,8 +463,9 @@ function initChat3d({ scene, THREE, camera, renderer, qs, CH }) {
     camera.updateMatrixWorld();
     const asp = camera.aspect || 16 / 9, halfH = D * Math.tan(camera.fov * Math.PI / 360), halfW = halfH * asp;
     const vo = camera.view && camera.view.enabled ? camera.view : null, vsx = vo ? vo.offsetX / vo.fullWidth * 2 * halfW : 0, vsy = vo ? -vo.offsetY / vo.fullHeight * 2 * halfH : 0;
-    const FR0 = 0.34 * (W / 832) * SZ[cfg.sz], FR = asp < 1 ? Math.min(0.95, FR0 * 1.9) : Math.min(0.6, FR0), wP = 2 * halfW * FR, hP = wP * H / W, m = 2 * halfW * (asp < 1 ? 0.03 : 0.0115);
-    tgt.set(vsx - halfW + m + wP / 2, vsy - halfH + m + hP / 2, -D);
+    const KC = Math.max(0.6, Math.min(2, +window.__chatPct || 1)), FR0 = 0.34 * (W / 832) * SZ[cfg.sz] * KC, FRh = 0.9 * W / (H * asp), FR = Math.min(FRh, asp < 1 ? Math.min(0.95, FR0 * 1.9) : Math.min(0.8, FR0)), wP = 2 * halfW * FR, hP = wP * H / W, m = 2 * halfW * (asp < 1 ? 0.03 : 0.0115);
+    const cx = vsx + (window.__chatSide ?? -1) * (halfW - m - wP / 2);
+    tgt.set(cx, vsy - halfH + m + hP / 2, -D);
     camera.localToWorld(tgt);
     camera.getWorldQuaternion(cq);
     if (!init) {
@@ -476,7 +477,7 @@ function initChat3d({ scene, THREE, camera, renderer, qs, CH }) {
     mesh.position.lerp(tgt, k);
     loc.copy(mesh.position);
     camera.worldToLocal(loc);
-    v3.set(vsx - halfW + m + wP / 2, vsy - halfH + m + hP / 2, -D);
+    v3.set(cx, vsy - halfH + m + hP / 2, -D);
     loc.sub(v3);
     const lim = 2 * halfW * 0.05;
     if (loc.length() > lim) {
@@ -492,7 +493,7 @@ function initChat3d({ scene, THREE, camera, renderer, qs, CH }) {
         off.set(0, 0, 0);
         init2 = true;
       }
-      v3.set(vsx - halfW + m + wP / 2, vsy - halfH + m + hP / 2, -D);
+      v3.set(cx, vsy - halfH + m + hP / 2, -D);
       loc.copy(prevW);
       camera.worldToLocal(loc);
       loc.sub(v3);
@@ -519,7 +520,21 @@ function initChat3d({ scene, THREE, camera, renderer, qs, CH }) {
       if (ang > MAXA) q.copy(cq).slerp(mesh.quaternion, MAXA / ang);
       mesh.quaternion.copy(q);
     }
-    mesh.scale.set(wP, hP, 1);
+    const R3 = window.__c3rect || (window.__c3rect = { x: 0, y: 0, w: 0, h: 0 });
+    R3.w = wP / (2 * halfW);
+    R3.h = hP / (2 * halfH);
+    R3.x = (cx - vsx) / (2 * halfW) + 0.5 - R3.w / 2;
+    R3.y = 0.5 - (m + hP / 2 - halfH) / (2 * halfH) - R3.h / 2;
+    const BX = window.__chatBox;
+    let bk = 1;
+    if (BX) {
+      camera.worldToLocal(mesh.position);
+      mesh.position.x += vsx + (BX.x - 0.5) * 2 * halfW - cx;
+      mesh.position.y += vsy + (0.5 - BX.y) * 2 * halfH - (vsy - halfH + m + hP / 2);
+      camera.localToWorld(mesh.position);
+      bk = BX.hide ? 0 : BX.k;
+    }
+    mesh.scale.set(wP * bk, hP * bk, 1);
     mesh.updateMatrixWorld(true);
     if (now - lvT > 1e3) {
       lvT = now;

@@ -35,7 +35,7 @@ async function run({ scene, THREE, camera, renderer, qs }) {
   const NOW = () => FIX.t === null ? performance.now() : FIX.t;
   const meta = window.__ctx && window.__ctx.meta || {};
   const T0 = NOW();
-  const U = { uT: { value: 0 }, uV: { value: 0 }, uPx: { value: 600 }, uLightK: { value: 1 }, uOH: { value: null }, uOO: { value: new THREE.Vector2() }, uOC: { value: 0.1 }, uON: { value: new THREE.Vector2(2, 2) }, uOcam: { value: new THREE.Vector3() }, uOon: { value: 0 }, uSelf: { value: 0.5 }, uGK: { value: 1 } };
+  const U = { uT: { value: 0 }, uV: { value: 0 }, uPx: { value: 600 }, uLightK: { value: 1 }, uOH: { value: null }, uOO: { value: new THREE.Vector2() }, uOC: { value: 0.1 }, uON: { value: new THREE.Vector2(2, 2) }, uOcam: { value: new THREE.Vector3() }, uGV: { value: null }, uGVon: { value: 0 }, uOon: { value: 0 }, uSelf: { value: 0.5 }, uGK: { value: 1 } };
   const stat = { ms: 0, n: 0, draws: 0 };
   let draws = 0;
   const sw = (a, b, sag, k) => {
@@ -153,22 +153,61 @@ async function run({ scene, THREE, camera, renderer, qs }) {
     wireGeos.push(g);
   }
   const OCCG = `
-uniform sampler2D uOH; uniform vec2 uOO; uniform float uOC; uniform vec2 uON; uniform vec3 uOcam; uniform float uOon;
-float girOcc(vec3 P){ if (uOon < 0.5) return 0.0; float vis = 1.0;
-  for (int k = 1; k <= 18; k++){ vec3 p = mix(uOcam, P, float(k) / 19.0 * 0.94); vec2 g = floor((p.xz - uOO) / uOC);
-    if (g.x < 0.0 || g.y < 0.0 || g.x >= uON.x || g.y >= uON.y) continue; float h = texelFetch(uOH, ivec2(g), 0).r; vis *= 1.0 - smoothstep(0.12, 0.40, h - p.y); }
-  return 1.0 - vis; }`;
+uniform sampler2D uGV; uniform float uGVon; uniform vec3 uOcam;
+/* k32f girl */
+bool girSeg(float cx, float cy, float cz, float px, float py, float pz, float ax, float az, float bx, float bz, float z0, float z1, float y0, float y1){
+  float dx = px - cx; float dz = pz - cz; float ex = bx - ax; float ez = bz - az;
+  float den = dx * ez - dz * ex; if (abs(den) < 0.000001) return false;
+  float t = ((ax - cx) * ez - (az - cz) * ex) / den; if (t <= 0.0 || (1.0 - t) * sqrt(dx * dx + dz * dz) <= 0.35) return false; /* лампочка висить на самій стіні: стіна впритул її не ховає */
+  float s = ((ax - cx) * dz - (az - cz) * dx) / den; if (s < -0.002 || s > 1.002) return false;
+  float y = cy + (py - cy) * t; float z = cz + dz * t;
+  return !(z > z0 && z < z1 && y > y0 && y < y1); }
+bool girWalls(vec3 c, vec3 p){
+  if (girSeg(c.x, c.y, c.z, p.x, p.y, p.z, -13.490, -17.610, 8.970, -24.520, 1.000, -1.000, 1.000, -1.000)) return true;
+  if (girSeg(c.x, c.y, c.z, p.x, p.y, p.z, 8.970, -24.520, 13.940, -8.070, 1.000, -1.000, 1.000, -1.000)) return true;
+  if (girSeg(c.x, c.y, c.z, p.x, p.y, p.z, 13.940, -8.070, 22.610, -11.200, 1.000, -1.000, 1.000, -1.000)) return true;
+  if (girSeg(c.x, c.y, c.z, p.x, p.y, p.z, 22.610, -11.200, 29.610, 10.940, -4.470, 5.500, -2.900, 7.600)) return true;
+  if (girSeg(c.x, c.y, c.z, p.x, p.y, p.z, 29.610, 10.940, -0.710, 21.590, 1.000, -1.000, 1.000, -1.000)) return true;
+  if (girSeg(c.x, c.y, c.z, p.x, p.y, p.z, -0.710, 21.590, -8.750, -3.800, 11.950, 15.750, -9.500, 3.000)) return true;
+  if (girSeg(c.x, c.y, c.z, p.x, p.y, p.z, -8.750, -3.800, -13.490, -17.610, 1.000, -1.000, 1.000, -1.000)) return true;
+  return false; }
+float girVis(vec3 c, int b){ /* k32f ekran2: чи видно лампочку b з точки c - таблиця, запечена зі сплата (truth.py), трилінійно по 8 вузлах */
+  vec3 r = vec3(c.x * 0.9406 - c.z * 0.3396, c.y, c.x * 0.3396 + c.z * 0.9406); /* осі кімнати */
+  vec3 f = clamp((r - vec3(-8.0, -7.0, -21.2)) / vec3(33.1, 14.5, 41.6) * vec3(24.0, 9.0, 31.0), vec3(0.0), vec3(23.999, 8.999, 30.999));
+  ivec3 i = ivec3(f); f -= vec3(i); float v = 0.0;
+  for (int k = 0; k < 8; k++){ ivec3 d = ivec3(k & 1, (k >> 1) & 1, (k >> 2) & 1); ivec3 n = i + d;
+    int bits = int(texelFetch(uGV, ivec2(n.x * 24 + (b >> 3), n.y * 32 + n.z), 0).r * 255.0 + 0.5);
+    vec3 w = mix(1.0 - f, f, vec3(d)); v += w.x * w.y * w.z * float((bits >> (b & 7)) & 1); }
+  return v; }
+float girOcc(vec3 P, int b){ if (girWalls(uOcam, P)) return 1.0; if (uGVon < 0.5) return 0.0; return 1.0 - smoothstep(0.45, 0.65, girVis(uOcam, b)); }`;
   const occLink = () => {
-    const o = window.__nyOcc;
-    if (!o || !o.U || !o.U.tH.value) return;
-    U.uOH.value = o.U.tH.value;
-    U.uOO.value.copy(o.U.uO.value);
-    U.uOC.value = o.U.uC.value;
-    U.uON.value.copy(o.U.uN.value);
     camera.getWorldPosition(U.uOcam.value);
-    U.uOon.value = 1;
   };
-  const wire = new THREE.Mesh(merge(wireGeos), new THREE.ShaderMaterial({ uniforms: U, fog: false, vertexShader: OCCG + `varying float vO; void main(){ vO = girOcc(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`, fragmentShader: `varying float vO; void main(){ if (vO > 0.5) discard; gl_FragColor = vec4(0.082, 0.066, 0.051, 1.0); }` }));
+  if (N === 189) fetch("ny/gir_vis.bin?v=1").then((r) => r.ok ? r.arrayBuffer() : null).then((ab) => {
+    if (!ab || ab.byteLength !== 600 * 320) return;
+    const t = new THREE.DataTexture(new Uint8Array(ab), 600, 320, THREE.RedFormat, THREE.UnsignedByteType);
+    t.minFilter = t.magFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    U.uGV.value = t;
+    U.uGVon.value = 1;
+  }).catch((e) => console.warn("gir_vis", e));
+  const wireG = merge(wireGeos);
+  {
+    const p = wireG.attributes.position, a = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) {
+      let bd = 1e9;
+      for (let j = 0; j < N; j++) {
+        const q = bulbs[j].p, dx = p.getX(i) - q.x, dy = p.getY(i) - q.y, dz = p.getZ(i) - q.z, d = dx * dx + dy * dy + dz * dz;
+        if (d < bd) {
+          bd = d;
+          a[i] = j;
+        }
+      }
+    }
+    wireG.setAttribute("aB", new THREE.BufferAttribute(a, 1));
+  }
+  const wire = new THREE.Mesh(wireG, new THREE.ShaderMaterial({ uniforms: U, fog: false, vertexShader: OCCG + `attribute float aB; varying float vO; void main(){ vO = girOcc(position, int(aB + 0.5)); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`, fragmentShader: `varying float vO; void main(){ if (vO > 0.5) discard; gl_FragColor = vec4(0.082, 0.066, 0.051, 1.0); }` }));
   wire.frustumCulled = false;
   wire.renderOrder = 4;
   wire.onBeforeRender = occLink;
@@ -206,7 +245,7 @@ float girOcc(vec3 P){ if (uOon < 0.5) return 0.0; float vis = 1.0;
   const bulbMat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: OCCG + `
     attribute vec3 aPos, aCol; attribute float aLit, aSeed, aPart; uniform float uT, uV, uSelf; varying float vO;
     varying vec3 vN, vC, vV; varying float vP, vL;
-    void main(){ vec3 w = aPos + position; vN = normalize(normalMatrix * normal); vC = aCol; vP = aPart; vO = girOcc(aPos + vec3(0.0, -0.1, 0.0)); vL = max(aLit, uSelf * uV) * (1.0 + 0.05 * sin(uT * 2.1 + aSeed * 30.0));
+    void main(){ vec3 w = aPos + position; vN = normalize(normalMatrix * normal); vC = aCol; vP = aPart; vO = girOcc(aPos, gl_InstanceID); vL = max(aLit, uSelf * uV) * (1.0 + 0.05 * sin(uT * 2.1 + aSeed * 30.0));
       vec4 mv = viewMatrix * vec4(w, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`, fragmentShader: `
     uniform float uV; varying float vO; varying vec3 vN, vC, vV; varying float vP, vL;
     void main(){ if (vO > 0.5) discard; float fr = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
@@ -231,7 +270,7 @@ float girOcc(vec3 P){ if (uOon < 0.5) return 0.0; float vis = 1.0;
   const glowMat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, vertexShader: OCCG + `
     attribute vec3 aPos, aCol; attribute float aLit, aSeed; uniform float uT, uV, uSelf, uGK; varying vec2 vU; varying vec3 vC; varying float vI;
     void main(){ vec3 c = aPos + vec3(0.0, -0.2, 0.0); float lit = max(aLit, uSelf * uV); float tw = 1.0 + 0.07 * sin(uT * 1.7 + aSeed * 40.0);
-      vI = (mix(0.05, 0.85, uV) + lit * 0.8) * tw * uGK * (1.0 - smoothstep(0.3, 0.7, girOcc(aPos))); vC = mix(vec3(1.0, 0.66, 0.34), aCol, clamp(lit * 1.6, 0.0, 1.0));
+      vI = (mix(0.05, 0.85, uV) + lit * 0.8) * tw * uGK * (1.0 - girOcc(aPos, gl_InstanceID)); vC = mix(vec3(1.0, 0.66, 0.34), aCol, clamp(lit * 1.6, 0.0, 1.0));
       float r = 0.34 + 0.5 * min(lit, 1.6) + 0.45 * uV; vec4 mv = viewMatrix * vec4(c, 1.0); mv.xy += position.xy * r; vU = position.xy; gl_Position = projectionMatrix * mv; }`, fragmentShader: `
     varying vec2 vU; varying vec3 vC; varying float vI; void main(){ float d = dot(vU, vU); float g = exp(-d * 5.5) * (1.0 - smoothstep(0.75, 1.0, d)); gl_FragColor = vec4(vC * g * vI * 0.55, g); }` });
   const glowMesh = new THREE.Mesh(gg, glowMat);

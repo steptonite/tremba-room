@@ -1,6 +1,6 @@
 function initPerfgov({ qs, OBS, AUTOQ, aq, curQ, room, cap, inObs }) {
   if (qs.get("perfgov") === "0" || !inObs && (OBS || qs.get("efir") === "1") || AUTOQ || navigator.webdriver || !aq) return;
-  const WIN = 2e3, WARM = 1e4, UP_MS = 1e4, TEL = qs.get("telq") !== "0" && matchMedia("(pointer:coarse)").matches, UP_P90 = TEL ? 36 : 12;
+  const WIN = 2e3, WARM = 1e4, UP_MS = 1e4, TEL = qs.get("telq") !== "0" && matchMedia("(pointer:coarse)").matches, UP_P90 = TEL ? 36 : 18;
   const dpr0 = Math.min(devicePixelRatio || 1, 2);
   const steps = [];
   if (dpr0 > 1) steps.push({ name: "dpr1.0", apply: () => aq.dpr(1 / Math.min(dpr0, 1.5)), undo: () => aq.dpr(1) });
@@ -62,7 +62,7 @@ function initPerfgov({ qs, OBS, AUTOQ, aq, curQ, room, cap, inObs }) {
       };
     }
   };
-  let lastCap = 0, up30 = 6e4, undone = false;
+  let lastCap = 0, up30 = 6e4, up60 = UP_MS, undone = false;
   addEventListener("son", (e) => {
     wStart = 0;
     buf.length = 0;
@@ -102,9 +102,10 @@ function initPerfgov({ qs, OBS, AUTOQ, aq, curQ, room, cap, inObs }) {
       if (++bad >= 2) {
         bad = 0;
         if (idx < steps.length) {
-          if (slow && undone) {
+          if (undone) {
             undone = false;
-            up30 = Math.min(up30 * 2, 6e5);
+            if (slow) up30 = Math.min(up30 * 2, 6e5);
+            else up60 = Math.min(up60 * 3, 6e5);
           }
           steps[idx++].apply();
         } else persist(p);
@@ -113,7 +114,7 @@ function initPerfgov({ qs, OBS, AUTOQ, aq, curQ, room, cap, inObs }) {
       bad = 0;
       if (p < (slow ? 1.12 * (1e3 / c) : UP_P90)) {
         goodMs += WIN;
-        if (goodMs >= (slow ? up30 : UP_MS) && idx > 0) {
+        if (goodMs >= (slow ? up30 : up60) && idx > 0) {
           goodMs = 0;
           steps[--idx].undo();
           undone = true;

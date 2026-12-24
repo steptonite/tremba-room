@@ -449,7 +449,9 @@ function initKamera(ctx) {
     btn.type = "button";
     btn.id = "kcam";
     btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 4l13 7-5.5 1.5L10 18z"/></svg>';
-    btn.addEventListener("click", () => setMode(mode % Object.keys(NAMES).length + 1));
+    btn.addEventListener("click", () => {
+      if (setMode(mode % Object.keys(NAMES).length + 1) !== false) window.__zber && window.__zber.val({ p: "cam" }, mode);
+    });
     bar.insertBefore(btn, bar.firstChild);
     setBtn();
     return true;
