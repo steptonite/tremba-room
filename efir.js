@@ -16,8 +16,18 @@ const fj = async (u) => {
     return null;
   }
 };
-const GB = { broadcaster: "5527c58c-fb7d-422d-b71b-f309dcb85cc1", moderator: "3267646d-33f0-4b17-b3df-f923a41db1d0", vip: "b817aba4-fad8-49e2-b88a-7cc744dfa6ec", subscriber: "5d9f2208-5dd8-11e7-8513-2ff4adfae661", premium: "bbbe0db0-a598-423e-86d0-f9fb98ca1933", turbo: "bd444ec6-8f34-4bf9-91f4-af1e3428d80f", founder: "511b78a9-ab37-472f-9569-457753bbe7d3" };
-const BORD = ["broadcaster", "moderator", "vip", "founder", "subscriber", "premium", "turbo"];
+const GB = {
+  broadcaster: "5527c58c-fb7d-422d-b71b-f309dcb85cc1",
+  /* znachok */
+  lead_moderator: "0822047b-65e0-46f2-94a9-d1091d685d33",
+  moderator: "3267646d-33f0-4b17-b3df-f923a41db1d0",
+  vip: "b817aba4-fad8-49e2-b88a-7cc744dfa6ec",
+  subscriber: "5d9f2208-5dd8-11e7-8513-2ff4adfae661",
+  premium: "bbbe0db0-a598-423e-86d0-f9fb98ca1933",
+  turbo: "bd444ec6-8f34-4bf9-91f4-af1e3428d80f",
+  founder: "511b78a9-ab37-472f-9569-457753bbe7d3"
+};
+const BORD = ["broadcaster", "lead_moderator", "moderator", "vip", "founder", "subscriber", "premium", "turbo"];
 const SVGB = {
   // запасні значки, якщо мережа з бейджами недоступна
   moderator: '<svg viewBox="0 0 22 22"><rect width="22" height="22" rx="4" fill="#00ad03"/><path d="M5 17L16 6M5 9l8 8" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/></svg>',

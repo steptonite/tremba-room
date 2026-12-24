@@ -6,7 +6,7 @@
     /* karta n723 */
     ["sp_gpu", "sp_chsnd", "kr_state", "kr_lay", "ef_chat", "ef_jar", "ef_c3", "efir_pos", "ny_snow_amount", "ny_snow_dep", "nyr", "ek_mon2", "tq", "sp_snd", "sp_flags", "sp_set", "sp_view", "sp_kam", "sp_krai", "ek_ov", "sp_fps", "sp_nosubs", "sp_nobrand"]
   );
-  var WIPE = ["sp_gpu", "sp_chsnd", "sp_flags", "sp_set", "sp_view", "sp_kam", "ef_chat", "ef_c3", "efir_pos", "nyr", "ek_mon2", "ny_snow_amount", "ny_snow_dep", "sp_krai", "ek_ov", "sp_fps", "sp_nosubs", "sp_nobrand"];
+  var WIPE = ["sp_gpu", "sp_chsnd", "sp_flags", "sp_set", "sp_view", "sp_kam", "ef_chat", "ef_c3", "efir_pos", "nyr", "ek_mon2", "ny_snow_amount", "ny_snow_dep", "sp_krai", "ek_ov", "sp_fps", "sp_nosubs", "sp_nobrand", "ny_forever_v1"];
   var MAX = 20480, q0 = new URLSearchParams(location.search), on = q0.get("zber") !== "0", panelReload = false;
   var get = function(k) {
     try {
@@ -322,6 +322,9 @@
     },
     wipe: function() {
       WIPE.forEach(del);
+      addEventListener("pagehide", function() {
+        del("ny_forever_v1");
+      });
       try {
         sessionStorage.removeItem("cmdmode");
         sessionStorage.removeItem("sp_open");

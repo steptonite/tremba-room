@@ -56,8 +56,13 @@ function initChatNy(ctx) {
     const n = snow.size;
     return n >= 15 ? 3 : n >= 5 ? 2 : n >= 1 ? 1 : 0;
   };
-  const snowApply = () => {
+  const snowApply = (cmd) => {
     const l = snowLevel();
+    const M = window.__ny;
+    if (cmd === true && l > 0 && M && M.melting && M.melting()) {
+      M.cancelMelt();
+      level = -1;
+    }
     if (l !== level) {
       level = l;
       try {
@@ -198,7 +203,7 @@ function initChatNy(ctx) {
         return;
       }
       snow.set(nick.toLowerCase(), T());
-      snowApply();
+      snowApply(true);
       if (!snowTimer) snowTimer = setInterval(snowApply, 3e3);
       rec(cmd, nick, true, "різних ніків " + snow.size + " -> рівень " + level + (N && N.set ? "" : " (__ny нема)"));
       return;
@@ -354,15 +359,32 @@ function initChatNy(ctx) {
     } catch {
     }
   }, 12e3);
-  window.__chatNy = { fix: (n) => {
-    fixed = n == null ? null : Math.max(0, Math.min(3, Math.round(+n) || 0));
-    snowApply();
-    if (fixed && !snowTimer) snowTimer = setInterval(snowApply, 3e3);
-    return level;
-  }, q: () => ({ ball: ballQ.length, mem: memQ.length, cam: camVotes.size, snow: snow.size, ballLast: ballLast.size, memLast: memLast.size }), handle, log: () => log.slice(), say: (n, t, mod) => handle(n, t, {}, !!mod), memo: (n, t) => {
-    memQ.push({ nick: n, text: t });
-    memTick();
-  } };
+  window.__chatNy = {
+    /* kom2 */
+    clear: () => {
+      snow.clear();
+      fixed = null;
+      level = 0;
+      if (snowTimer) {
+        clearInterval(snowTimer);
+        snowTimer = 0;
+      }
+    },
+    fix: (n) => {
+      fixed = n == null ? null : Math.max(0, Math.min(3, Math.round(+n) || 0));
+      snowApply(n != null);
+      if (fixed && !snowTimer) snowTimer = setInterval(snowApply, 3e3);
+      return level;
+    },
+    q: () => ({ ball: ballQ.length, mem: memQ.length, cam: camVotes.size, snow: snow.size, ballLast: ballLast.size, memLast: memLast.size }),
+    handle,
+    log: () => log.slice(),
+    say: (n, t, mod) => handle(n, t, {}, !!mod),
+    memo: (n, t) => {
+      memQ.push({ nick: n, text: t });
+      memTick();
+    }
+  };
   if (qs.get("sim") === "2") {
     const nicks = ["sim_Ліза", "sim_Андрій", "sim_Оля", "sim_Макс", "sim_Тарас", "sim_Влад", "sim_Дана", "sim_Кіра", "sim_Гриць", "sim_Нога", "sim_Ясь", "sim_Марта", "sim_Єва", "sim_Борис", "sim_Рута", "sim_Ліда"];
     const EX = ["(приклад) Тут ми разом чекали на розіграш і сміялися до ночі.", "(приклад) Пам'ятаю, як диван скрипів під усіма одразу.", "(приклад) Той вечір з піснею про кота - найтепліший.", "(приклад) Як ти вперше показав кімнату і сказав: «це наш дім».", "(приклад) Чат, де всі писали одне слово в унісон.", "(приклад) Дощ за вікном і тихий стрім - ідеально.", "(приклад) Пам'ятаю, як вирішували, якого кольору буде графіті.", "(приклад) Новорічний стрім із гірляндою на моніторі."];

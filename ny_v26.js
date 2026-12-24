@@ -3805,6 +3805,37 @@ ${S2 ? ` /* s2fix 21.12: та сама формула, що в blMeshMat для 
       if (F.on) return api.forever(false);
       S.melting = true;
     },
+    /* kom2 */
+    melting() {
+      return !!(F.melting || S.melting);
+    },
+    cancelMelt() {
+      if (F.melting) {
+        F.melting = false;
+        F.lc = 0;
+        U.uOver.value = 0;
+      }
+      S.melting = false;
+    },
+    defaults() {
+      api.reset();
+      F.e = 0;
+      F.lc = 0;
+      BL.dep01 = 0;
+      BL.depPend = null;
+      BL.pend = false;
+      BL.fast = 0;
+      BL.fastWas = 0;
+      BL.auto = false;
+      BL.amount = 0.5;
+      if (GP.pts) GP.pts.visible = false;
+      S.alive = 0;
+      try {
+        localStorage.removeItem("ny_snow_dep");
+        localStorage.removeItem("ny_snow_amount");
+      } catch (e) {
+      }
+    },
     reset() {
       blReset();
       F.on = false;

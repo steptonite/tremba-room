@@ -796,7 +796,10 @@ html:not(.efir) .krf{position:fixed}
         applied.forever = 1;
         apply.forever();
         try {
-          window.__chatNy && window.__chatNy.fix && window.__chatNy.fix(null);
+          window.__chatNy && window.__chatNy.clear && window.__chatNy.clear();
+          window.__ny && window.__ny.defaults && window.__ny.defaults();
+          localStorage.removeItem("ny_snow_dep");
+          localStorage.removeItem("ny_snow_amount");
         } catch {
         }
         toast("Усе скинуто до початкового");

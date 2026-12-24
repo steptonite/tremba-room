@@ -4647,7 +4647,7 @@ function tick(now, noloop) {
       const ctx = { scene, THREE, camera, renderer, qs, OBS, meta };
       window.__ctx = ctx;
       import("./kam_stop.js?v=2412_k32g").then((m) => m.initKamStop(ctx, { api: dron1Api })).catch((e) => console.warn("kam_stop", e));
-      (qs.get("snow") === "v21" ? import("./ny.js") : import("./ny_v26.js?v=2312_k32f")).then((m) => m.initNy(ctx)).catch((e) => console.warn("ny", e));
+      (qs.get("snow") === "v21" ? import("./ny.js") : import("./ny_v26.js?v=2412_k32i")).then((m) => m.initNy(ctx)).catch((e) => console.warn("ny", e));
       import("./kut.js?v=8").then((m) => m.initKut(ctx)).catch((e) => console.warn("kut", e));
       if (qs.get("vikno20") !== "0") import("./vikno20.js?v=2312_k32f").then((m) => m.initVikno20(ctx)).catch((e) => console.warn("vikno20", e));
       if (qs.get("stina") === "1") import("./stina1.js?v=1").then((m) => m.initStina(ctx)).catch((e) => console.warn("stina", e));
@@ -4666,11 +4666,11 @@ function tick(now, noloop) {
         }
       }).catch((e) => console.warn("linza", e));
       import("./kolizia.js?v=2412_k32g").then((m) => m.initKolizia()).catch((e) => console.warn("kolizia", e));
-      import("./chat_ny.js?v=2312_k32f").then((m) => m.initChatNy(ctx)).catch((e) => console.warn("chat_ny", e));
+      import("./chat_ny.js?v=2412_k32i").then((m) => m.initChatNy(ctx)).catch((e) => console.warn("chat_ny", e));
       import("./testpanel.js?v=2412_k32g").then((m) => m.initTestpanel()).catch((e) => console.warn("testpanel", e));
       if (qs.get("monc") !== "0") import("./monitor_cmd.js?v=2412_k32g").then((m) => m.initMonitor(ctx, { api: dron1Api, ef2aim: EF2AIM })).catch((e) => console.warn("monitor_cmd", e));
-      import("./keruvannia.js?v=2412_k32h").then((m) => m.initKeruvannia(ctx)).catch((e) => console.warn("keruvannia", e));
-      if (qs.get("efir") === "1") import("./efir.js?v=2412_k32h").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
+      import("./keruvannia.js?v=2412_k32i").then((m) => m.initKeruvannia(ctx)).catch((e) => console.warn("keruvannia", e));
+      if (qs.get("efir") === "1") import("./efir.js?v=2412_k32i").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
       import("./vikno.js?v=2212_k32e3").then((m) => m.initVikno(ctx)).catch((e) => console.warn("vikno", e));
       import("./fishky.js?v=2312_k32f").then((m) => m.initFishky(ctx)).catch((e) => console.warn("fishky", e));
       import("./svitlo_glow.js?v=4").then((m) => m.initSvitloGlow(ctx)).catch((e) => console.warn("svitlo_glow", e));
