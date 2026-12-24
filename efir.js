@@ -928,6 +928,7 @@ async function initEfir(ctx) {
     addChat(login, text, tags);
     if (+tags.bits > 0) toast("bits", "◆", (tags["display-name"] || login) + ": " + tags.bits + " бітсів", "Дякуємо!");
   });
+  window.__chatHooks[window.__chatHooks.length - 1].__show = true;
   {
     const EMU = (k) => k[1] === ":" && k[0] === "7" ? "https://cdn.7tv.app/emote/" + k.slice(2) + "/2x.webp" : k[1] === ":" && k[0] === "b" ? "https://cdn.betterttv.net/emote/" + k.slice(2) + "/2x.webp" : k[1] === ":" && k[0] === "f" ? "https://cdn.frankerfacez.com/emote/" + k.slice(2) + "/2" : "https://static-cdn.jtvnw.net/emoticons/v2/" + k + "/default/dark/2.0";
     const fromApp = (m) => {

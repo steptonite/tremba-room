@@ -850,14 +850,16 @@ html:not(.efir) .krf{position:fixed}
   };
   (window.__chatHooks = window.__chatHooks || []).push(hook);
   window.__kr = { st: () => JSON.parse(JSON.stringify(st)), lay: () => code(), edit, editing: () => editing, toast, say: (nick, text, isMod, tags) => {
-    for (const f of window.__chatHooks) {
+    const parts = window.__cmdSplit ? window.__cmdSplit(text) : null;
+    if (window.__cmdHooks) window.__cmdHooks(nick, text, tags || {}, !!isMod, parts);
+    else for (const f of window.__chatHooks) {
       try {
         f(nick, text, tags || {}, !!isMod);
       } catch (e) {
         console.warn(e);
       }
     }
-    if (window.__cmdPoza) window.__cmdPoza(nick, text);
+    if (window.__cmdPoza) for (const p of parts || [text]) window.__cmdPoza(nick, p);
   }, targets: TG.map((t) => t.id) };
   if (qs.has("edit") && qs.get("edit") !== "0") edit(true);
 }

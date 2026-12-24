@@ -1902,8 +1902,35 @@ window.__cmdPoza = (login, text) => {
   import("./dron.js?v=0912b").then((m) => m.dronCmd(login, text)).catch(() => {
   });
 };
+window.__cmdSplit = (text) => {
+  const t = String(text || "").trim();
+  if (t.charCodeAt(0) !== 33 || !/\s!\p{L}/u.test(t)) return null;
+  const seen = /* @__PURE__ */ new Set(), out = [];
+  for (const raw of t.split(/\s+(?=!\p{L})/u)) {
+    const p = raw.replace(/[\s,;]+$/, ""), k = p.toLowerCase().replace(/\s+/g, " "), c = k.split(" ")[0];
+    if (c === "!команди" || c === "!скинути" || seen.has(k)) continue;
+    seen.add(k);
+    if (out.length < 5) out.push(p);
+  }
+  return out;
+};
+window.__cmdHooks = (login, text, tags, isMod, parts) => {
+  const hs = window.__chatHooks || [], call = (f, t) => {
+    try {
+      f(login, t, tags, isMod);
+    } catch (e) {
+      console.warn("chatHook", e);
+    }
+  };
+  if (!parts) {
+    for (const f of hs) call(f, text);
+    return;
+  }
+  for (const p of parts) for (const f of hs) if (!f.__show) call(f, p);
+  for (const f of hs) if (f.__show) call(f, text);
+};
 function addMsg(login, text, tags) {
-  let _hk = true, _cb = false;
+  let _hk = true, _cb = false, _run = null;
   try {
     const _isMod = String(login).toLowerCase() === CH || TRUSTMOD.has(String(login).toLowerCase()) || /(broadcaster|moderator)\//.test(tags && tags.badges || "") || tags && tags.mod === "1";
     {
@@ -1913,8 +1940,11 @@ function addMsg(login, text, tags) {
         _cb = true;
       } else if (_bang && (CMDM.get() === "off" || CMDM.get() === "mods" && !_isMod)) _cb = true;
     }
-    _hk = !_cb && (_isMod || !!(tags && tags._test) || hookOk());
-    if (_hk) for (const f of window.__chatHooks || []) {
+    const _priv = _isMod || !!(tags && tags._test), _parts = _cb || !window.__cmdSplit ? null : window.__cmdSplit(text);
+    if (_parts) _run = _parts.filter(() => _priv || hookOk());
+    _hk = !_cb && (_parts ? !_parts.length || _run.length > 0 : _priv || hookOk());
+    if (_hk && _run) window.__cmdHooks(login, text, tags, !!_isMod, _run);
+    else if (_hk) for (const f of window.__chatHooks || []) {
       try {
         f(login, text, tags, !!_isMod);
       } catch (e) {
@@ -1923,20 +1953,24 @@ function addMsg(login, text, tags) {
     }
   } catch (_) {
   }
-  if (OBS && !_cb) obsChat(login, text, tags);
-  if (_hk) giftMsg(login, text, tags);
+  const _each = _run || [text];
+  if (OBS && !_cb) obsChat(login, _run ? _run[0] || "" : text, tags);
+  if (OBS && !_cb && _run) for (const p of _run.slice(1)) obsChat(login, p, tags);
+  if (_hk) for (const p of _each) giftMsg(login, p, tags);
   try {
-    START.feed(login, text, TRUSTMOD.has(String(login).toLowerCase()) || String(login).toLowerCase() === CH || /(broadcaster|moderator)\//.test(tags && tags.badges || "") || tags && tags.mod === "1");
+    for (const p of _run && _run.length ? _run : [text]) START.feed(login, p, TRUSTMOD.has(String(login).toLowerCase()) || String(login).toLowerCase() === CH || /(broadcaster|moderator)\//.test(tags && tags.badges || "") || tags && tags.mod === "1");
   } catch (_) {
   }
-  if (_hk) window.__cmdPoza(login, text);
-  if (!_cb && !window.__chatNy && /^!(нейтан|позвати нейтан)/i.test(String(text).trim())) {
-    if (GIFT && GIFT.api.release) GIFT.api.release(9e3);
-    OB.neyUntil = performance.now() + 7500;
+  if (_hk) for (const p of _each) window.__cmdPoza(login, p);
+  for (const p of _each) {
+    if (!_cb && !window.__chatNy && /^!(нейтан|позвати нейтан)/i.test(String(p).trim())) {
+      if (GIFT && GIFT.api.release) GIFT.api.release(9e3);
+      OB.neyUntil = performance.now() + 7500;
+    }
+    if (!_cb && !window.__chatNy && /^!(нейтан|позвати нейтан|вигнати нейтан|геть нейтан)/i.test(String(p).trim())) (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=2412_k32g")).then((m) => m.neytanCmd(login, p)).catch(() => {
+    });
   }
-  if (!_cb && !window.__chatNy && /^!(нейтан|позвати нейтан|вигнати нейтан|геть нейтан)/i.test(String(text).trim())) (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=2412_k32g")).then((m) => m.neytanCmd(login, text)).catch(() => {
-  });
-  if (/^!(аутро|outro)(\s|$)/i.test(String(text).trim())) return;
+  if (!_run && /^!(аутро|outro)(\s|$)/i.test(String(text).trim())) return;
   const nw = performance.now();
   chat.fl = (chat.fl || []).filter((x) => nw - x < 1e3);
   chat.pend = 0;
@@ -4635,8 +4669,8 @@ function tick(now, noloop) {
       import("./chat_ny.js?v=2312_k32f").then((m) => m.initChatNy(ctx)).catch((e) => console.warn("chat_ny", e));
       import("./testpanel.js?v=2412_k32g").then((m) => m.initTestpanel()).catch((e) => console.warn("testpanel", e));
       if (qs.get("monc") !== "0") import("./monitor_cmd.js?v=2412_k32g").then((m) => m.initMonitor(ctx, { api: dron1Api, ef2aim: EF2AIM })).catch((e) => console.warn("monitor_cmd", e));
-      import("./keruvannia.js?v=2312_k32f").then((m) => m.initKeruvannia(ctx)).catch((e) => console.warn("keruvannia", e));
-      if (qs.get("efir") === "1") import("./efir.js?v=2312_k32f").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
+      import("./keruvannia.js?v=2412_k32h").then((m) => m.initKeruvannia(ctx)).catch((e) => console.warn("keruvannia", e));
+      if (qs.get("efir") === "1") import("./efir.js?v=2412_k32h").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
       import("./vikno.js?v=2212_k32e3").then((m) => m.initVikno(ctx)).catch((e) => console.warn("vikno", e));
       import("./fishky.js?v=2312_k32f").then((m) => m.initFishky(ctx)).catch((e) => console.warn("fishky", e));
       import("./svitlo_glow.js?v=4").then((m) => m.initSvitloGlow(ctx)).catch((e) => console.warn("svitlo_glow", e));
