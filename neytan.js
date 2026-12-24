@@ -1157,7 +1157,7 @@ async function initNeytan(ctx) {
         if (now - (S._stT || 0) < 1e3) return;
         S._stT = now;
         if (NAVFIX && st.name === "nin") S.pend = k === "sit" ? "sit" : "lie";
-        if (!/^(walk|come|zoom|sit|lie|sniff|wait|look|scratch|hop)$/.test(st.name)) return;
+        if (!/^(drive|walk|come|zoom|sit|lie|sniff|wait|look|scratch|hop)$/.test(st.name)) return;
         enter(k === "sit" ? "sit" : "lie");
         st.dur = k === "sit" ? 10 : k === "lie" ? 9 : 40;
         return;
@@ -1514,6 +1514,61 @@ async function initNeytan(ctx) {
     }
     return Math.abs(d);
   };
+  const eyes = () => {
+    const M = window.__camMode;
+    return !!(M && M.get() === 4 && M.soft && M.soft());
+  };
+  const DK = /* @__PURE__ */ new Set(), DKEY = /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/;
+  const drvIn = () => {
+    if (!DK.size) return null;
+    if (!eyes()) {
+      DK.clear();
+      return null;
+    }
+    const k = (a, b) => DK.has(a) || DK.has(b) ? 1 : 0;
+    return { f: k("KeyW", "ArrowUp") - k("KeyS", "ArrowDown"), t: k("KeyA", "ArrowLeft") - k("KeyD", "ArrowRight"), run: DK.has("Shift") };
+  };
+  addEventListener("keydown", (e) => {
+    if (e.key === "Shift") {
+      if (eyes()) DK.add("Shift");
+      return;
+    }
+    if (!DKEY.test(e.code) || e.ctrlKey || e.metaKey || e.altKey || !eyes() || S.out) return;
+    if (e.target && e.target.closest && e.target.closest("input,textarea,select")) return;
+    DK.add(e.code);
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+  addEventListener("keyup", (e) => {
+    DK.delete(e.code);
+    if (e.key === "Shift") DK.delete("Shift");
+  }, true);
+  addEventListener("blur", () => DK.clear());
+  const driveStep = (d, dt) => {
+    st.t = d ? 0 : st.t;
+    const run = d && d.run && d.f > 0;
+    const want = !d ? 0 : d.f > 0 ? (run ? 1.7 : 0.85) * MW : d.f < 0 ? -0.35 * MW : 0;
+    P.sp += clamp(want - P.sp, -DEC * 0.5 * dt, ACC * dt);
+    P.w += clamp((d ? d.t * 1.5 : 0) - P.w, -8 * dt, 8 * dt);
+    const okAt = (u, v, y) => bodyOK(u, v, y);
+    P.yaw += P.w * dt;
+    if (Math.abs(P.sp) > 1e-3) {
+      const fu = Math.sin(P.yaw), fz = Math.cos(P.yaw), s_ = P.sp * dt, du = (fu * E1[0] + fz * E1[2]) * s_, dv = (fu * E2[0] + fz * E2[2]) * s_;
+      if (okAt(P.u + du, P.v + dv, P.yaw)) {
+        P.u += du;
+        P.v += dv;
+      } else if (okAt(P.u + du, P.v, P.yaw)) P.u += du;
+      else if (okAt(P.u, P.v + dv, P.yaw)) P.v += dv;
+      else P.sp = 0;
+    }
+    const mv = Math.abs(P.sp) > 0.05 * MW || Math.abs(P.w) > 0.3, anim = !mv ? "idle" : P.sp > 1.2 * MW ? "gallop" : "walk";
+    if (anim !== st.anim) {
+      st.anim = anim;
+      play(anim === "idle" ? A.idle : A[anim]);
+    }
+    gait = mv ? { act: A[anim], v: V[anim], back: P.sp < 0 } : null;
+    if (!d && st.t > 6) enter("wait");
+  };
   const steer = (du, dv) => {
     for (const o of obstacles()) {
       const ou = P.u - o.u, ov = P.v - o.v, d = Math.hypot(ou, ov), R = o.r + 0.1 * WPM;
@@ -1525,7 +1580,7 @@ async function initNeytan(ctx) {
     }
     if (WK) {
       camera.getWorldPosition(camV);
-      if (true) {
+      if (!eyes()) {
         const ou = P.u - (camV.x - O[0]), ov = P.v - (camV.z - O[2]), d = Math.hypot(ou, ov), R = 1 * MW;
         if (d < R) {
           const k = (R - d) / R;
@@ -2042,7 +2097,17 @@ async function initNeytan(ctx) {
         else if (st.name !== "wait") enter("wait");
       }
     }
+    {
+      const d = drvIn();
+      if (d && !S.out && root.visible && !EXITS.test(st.name) && !/^hop[AJD]$/.test(st.name) && st.name !== "drive") {
+        enter(st.name === "hopS" ? "hopD" : "drive");
+        st.anim = "";
+      }
+    }
     switch (st.name) {
+      case "drive":
+        driveStep(drvIn(), dt);
+        break;
       case "walk": {
         if (obstacles().length && Math.hypot(st.tgt[0] - SPOT[0], st.tgt[1] - SPOT[1]) > 0.5 * WPM + 0.01 && performance.now() - (S.retgT || 0) > 1500) {
           S.retgT = performance.now();
@@ -2412,7 +2477,7 @@ async function initNeytan(ctx) {
     const kS = st.name === "sit" || st.name === "hopS" && st.ph === 1 && st.pose === "sit" ? 1 : 0, kL = st.name === "lie" || st.name === "hopS" && st.ph === 1 && st.pose === "lie" ? 1 : 0;
     if (gait) {
       const dur_ = gait.act.getClip().duration;
-      gait.act.setEffectiveTimeScale(Math.min(clamp(P.sp / gait.v, 0.2, 2.5), 0.12 * dur_ / Math.max(dt, 1e-3)));
+      gait.act.setEffectiveTimeScale(Math.min(clamp(Math.abs(P.sp) / gait.v, 0.2, 2.5), 0.12 * dur_ / Math.max(dt, 1e-3)) * (gait.back ? -1 : 1));
     }
     sitK += ((CFXO.active ? 0 : kS) - sitK) * Math.min(1, dt * 5);
     lieK += ((CFXO.active ? 0 : kL) - lieK) * Math.min(1, dt * 5);
@@ -2437,7 +2502,7 @@ async function initNeytan(ctx) {
       }
       const now_ = performance.now();
       S.dC = dC;
-      if (dC < 0.9 && !(NAVFIX && (st.name === "zoom" || st.run)) && !/^(sit|lie|nin|nout|out|shake|dive|jump|come|dcome|dkick|hopA|hopJ|hopS|hopD)$/.test(st.name) && now_ - (S.seatT || 0) > 1e4) {
+      if (dC < 0.9 && !eyes() && !(NAVFIX && (st.name === "zoom" || st.run)) && !/^(sit|lie|nin|nout|out|shake|dive|jump|come|dcome|dkick|hopA|hopJ|hopS|hopD)$/.test(st.name) && now_ - (S.seatT || 0) > 1e4) {
         S.seatT = now_;
         enter("sit");
       } else if (!S.selfT) S.selfT = now_ + rnd(45e3, 8e4);

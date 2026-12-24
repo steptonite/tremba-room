@@ -244,6 +244,7 @@ function initKamStop(ctx, opt = {}) {
     tgt = null;
     zero();
     fl = { from, to, t: 0, T: Math.max(1.6, Math.min(4, 0.9 + d / (1.8 * w))), lift: Math.min(lift, 1.5 * w) };
+    fl.path = W.__kol && W.__kol.shliakh ? W.__kol.shliakh(from, to) : null;
     store();
     return true;
   }
@@ -266,6 +267,7 @@ function initKamStop(ctx, opt = {}) {
         c.z = a.z + (b.z - a.z) * u;
         c.yaw = a.yaw + wrap(b.yaw - a.yaw) * u;
         c.pitch = a.pitch + (b.pitch - a.pitch) * u;
+        if (fl.path) fl.path(u, c);
         if (r >= 1) {
           fl = null;
           store();

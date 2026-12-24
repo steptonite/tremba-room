@@ -14,6 +14,7 @@ function parse(text) {
     if (mm[2]) a.unshift(mm[2]);
     if (!a.length) return { t: "mon", act: "next" };
     if (a.length === 1 && (a[0] === "авто" || a[0] === "назад")) return { t: "mon", act: "back" };
+    if (/^(всі|усі|все)$/.test(a[0]) && a[1] === "звук" && a.length === 3) return ON.test(a[2]) ? { t: "mon", act: "sound", n: "all", on: true } : OFF.test(a[2]) ? { t: "mon", act: "sound", n: "all", on: false } : { t: "mon", act: "bad" };
     if (!/^\d{1,2}$/.test(a[0])) return { t: "mon", act: "bad" };
     const n = +a[0];
     if (a.length === 1) return { t: "mon", act: "go", n };
@@ -21,6 +22,7 @@ function parse(text) {
     return a.length === 2 && Object.prototype.hasOwnProperty.call(KIND, a[1]) ? { t: "mon", act: "kind", n, kind: KIND[a[1]] } : { t: "mon", act: "bad" };
   }
   if (w[0] === "!проєктор" || w[0] === "!проектор") {
+    if (w[1] === "звук") return w.length === 2 ? { t: "proj", kind: "sound", on: null } : w.length === 3 && (ON.test(w[2]) || OFF.test(w[2])) ? { t: "proj", kind: "sound", on: ON.test(w[2]) } : { t: "proj", kind: "bad" };
     const k = KIND[w[1]];
     return w.length === 2 && (w[1] === "авто" || k === "clips" || k === "chat" || k === "card") ? { t: "proj", kind: w[1] === "авто" ? "auto" : k } : { t: "proj", kind: "bad" };
   }
@@ -152,7 +154,8 @@ function initMonitor(ctx, opt = {}) {
     const d = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z), wpm = W.__surf && W.__surf.wpm || 5.9;
     S.T = Math.max(1.6, Math.min(4, 0.9 + d / (1.8 * wpm), 4));
     S.t = 0;
-    S.lift = liftFor(from, to);
+    S.path = W.__kol && W.__kol.shliakh ? W.__kol.shliakh(from, to) : null;
+    S.lift = S.path ? 0 : liftFor(from, to);
   }
   const plateOf = (sc, n) => Object.assign({}, sc.plate, { frac: MONFRAC[n - 1] });
   function aimAt(sc) {
@@ -177,6 +180,7 @@ function initMonitor(ctx, opt = {}) {
         out.z = from.z + (to.z - from.z) * u;
         out.yaw = from.yaw + (to.yaw - from.yaw) * u;
         out.pitch = from.pitch + (to.pitch - from.pitch) * u;
+        if (S.path) S.path(u, out);
         if (r >= 1) {
           if (S.phase === "back") return null;
           S.phase = "hold";
@@ -205,7 +209,6 @@ function initMonitor(ctx, opt = {}) {
       S.phase = "";
       S.saved = null;
       S.finishing = false;
-      if (!snd.free) soundOff();
       if (done && sv && sv.lock) setTimeout(() => {
         if (W.__kamStop) W.__kamStop.set(true, { pose: sv.pose, saved: sv.prior });
       }, 0);
@@ -239,7 +242,6 @@ function initMonitor(ctx, opt = {}) {
       toast("Моніторів: " + (ek() && ek().J.screens.length || 0), false);
       return false;
     }
-    if (snd.n && snd.n !== n) soundOff();
     if (!S.active) {
       S.saved = capture();
       if (S.saved.lock) W.__kamStop.yield();
@@ -263,7 +265,6 @@ function initMonitor(ctx, opt = {}) {
   function back() {
     if (!S.active || S.phase === "back" || S.phase === "wait") return false;
     const sv = S.saved;
-    soundOff();
     toast("Камера: назад");
     if (sv.lock || sv.er) {
       flight(sv.pose);
@@ -313,7 +314,6 @@ function initMonitor(ctx, opt = {}) {
         S.active = false;
         S.phase = "";
         S.saved = null;
-        soundOff();
       }
       S.stepped = false;
     }
@@ -330,7 +330,7 @@ function initMonitor(ctx, opt = {}) {
       camera.clearViewOffset();
     }
   };
-  const snd = { n: 0, idx: -1, v: null, timer: 0, hint: false, armed: false };
+  const snd = { m: /* @__PURE__ */ new Map(), proj: false, on: /* @__PURE__ */ new Set(), last: 0, timer: 0, hint: false, armed: false };
   const mute = (v) => {
     if (v) {
       try {
@@ -349,7 +349,7 @@ function initMonitor(ctx, opt = {}) {
     snd.armed = true;
     addEventListener("pointerdown", () => {
       snd.armed = false;
-      snd.v = null;
+      snd.on.clear();
     }, { once: true, capture: true });
   }
   function unmute(v) {
@@ -380,48 +380,83 @@ function initMonitor(ctx, opt = {}) {
       no();
     }
   }
+  function keep() {
+    const list = [...snd.m.keys()].sort((a, b) => a - b);
+    if (list.length) st.s = list;
+    else delete st.s;
+    if (snd.proj) st.ps = 1;
+    else delete st.ps;
+    save();
+  }
   function soundTick() {
-    if (!snd.n) return;
-    if (S.active && S.n === snd.n) snd.free = false;
-    if (!(snd.free && !S.active) && (!S.active || S.n !== snd.n || S.phase !== "fly" && S.phase !== "hold")) return soundOff();
-    const e = ek(), v = e && e.videoOf(snd.idx);
-    if (v !== snd.v) {
-      mute(snd.v);
-      snd.v = v || null;
-      if (v) unmute(v);
-    } else if (v && !v.muted && v.volume < VOL) {
-      try {
-        v.volume = Math.min(VOL, v.volume + 0.05);
-      } catch (e2) {
+    const e = ek(), want = /* @__PURE__ */ new Set();
+    if (e) {
+      for (const [n, q] of snd.m) {
+        if (e.hasVideo(q.idx)) q.had = true;
+        else if (q.had) {
+          soundOff(n);
+          continue;
+        }
+        const v = e.videoOf(q.idx);
+        if (v) want.add(v);
+      }
+      if (snd.proj && projT) {
+        const v = e.projEl();
+        if (v) want.add(v);
       }
     }
-  }
-  function soundOff() {
-    if (!snd.n) return;
-    clearInterval(snd.timer);
-    mute(snd.v);
-    const e = ek();
-    if (e) e.hold(snd.idx, false);
-    snd.n = 0;
-    snd.idx = -1;
-    snd.v = null;
-    snd.hint = false;
-    snd.free = false;
-    if (st.s) {
-      delete st.s;
-      save();
+    for (const v of snd.on) if (!want.has(v)) {
+      mute(v);
+      snd.on.delete(v);
+    }
+    const lvl = VOL / Math.sqrt(want.size || 1);
+    for (const v of want) {
+      if (!snd.on.has(v)) {
+        snd.on.add(v);
+        unmute(v);
+      } else if (!v.muted && Math.abs(v.volume - lvl) > 1e-3) {
+        try {
+          v.volume = v.volume < lvl ? Math.min(lvl, v.volume + 0.05) : Math.max(lvl, v.volume - 0.05);
+        } catch (e2) {
+        }
+      }
+    }
+    if (!snd.m.size && !snd.proj) {
+      clearInterval(snd.timer);
+      snd.timer = 0;
+      snd.hint = false;
     }
   }
+  const run = () => {
+    if (!snd.timer) snd.timer = setInterval(soundTick, 100);
+    soundTick();
+  };
+  function soundOff(n) {
+    const q = snd.m.get(n);
+    if (!q) return;
+    snd.m.delete(n);
+    const e = ek();
+    if (e) e.hold(q.idx, false);
+    if (snd.last === n) snd.last = [...snd.m.keys()].pop() || 0;
+    keep();
+    run();
+  }
+  const allOff = () => {
+    for (const n of [...snd.m.keys()]) soundOff(n);
+  };
   function soundOn(n, sc, quiet) {
-    soundOff();
-    snd.n = n;
-    snd.idx = sc.idx;
+    snd.m.set(n, { idx: sc.idx, had: false });
+    snd.last = n;
     ek().hold(sc.idx, true);
-    snd.timer = setInterval(soundTick, 100);
-    if (quiet) snd.free = true;
-    else soundLabel(n);
-    st.s = n;
-    save();
+    keep();
+    run();
+    if (!quiet) soundLabel(n);
+  }
+  function projSound(on) {
+    if (snd.proj === !!on) return;
+    snd.proj = !!on;
+    keep();
+    run();
   }
   function hasAudio(v) {
     if (!v) return null;
@@ -432,8 +467,9 @@ function initMonitor(ctx, opt = {}) {
     return v.webkitVideoDecodedByteCount > 0 && v.currentTime > 0.5 ? false : null;
   }
   function soundLabel(n, left) {
-    if (snd.n !== n) return;
-    const has = hasAudio(snd.v);
+    const q = snd.m.get(n);
+    if (!q) return;
+    const has = hasAudio(ek().videoOf(q.idx));
     if (has === null && (left === void 0 ? 30 : left) > 0) {
       setTimeout(() => soundLabel(n, (left === void 0 ? 30 : left) - 1), 200);
       return;
@@ -471,6 +507,7 @@ function initMonitor(ctx, opt = {}) {
         if (!document.hidden) W.__chatDirty && W.__chatDirty();
       }, 66);
     } else {
+      projSound(false);
       e.projector(false);
       W.__projVid = null;
       if (projT) {
@@ -493,7 +530,8 @@ function initMonitor(ctx, opt = {}) {
     return r;
   }
   function reset() {
-    soundOff();
+    allOff();
+    projSound(false);
     projClips(false);
     const e = ek();
     if (e) {
@@ -515,13 +553,15 @@ function initMonitor(ctx, opt = {}) {
     }
     clearInterval(boot);
     for (const i of Object.keys(st.k)) if (e.J.screens.some((s) => s.idx === +i) && Object.values(KIND).includes(st.k[i])) e.setKind(+i, st.k[i]);
-    if (st.s) {
-      const q = screenOf(st.s);
-      if (q) soundOn(st.s, q, true);
-      else {
-        delete st.s;
-        save();
+    {
+      const ps = !!(st.ps && st.p);
+      for (const n of [].concat(st.s || [])) {
+        const q = screenOf(n);
+        if (q) soundOn(n, q, true);
       }
+      snd.proj = ps;
+      keep();
+      if (ps) run();
     }
     if (st.p) {
       let n = 0;
@@ -557,6 +597,12 @@ function initMonitor(ctx, opt = {}) {
         if (c.kind === "bad") return toast("!проєктор кліпи, чат, картка або авто", false);
         if (t - lastSet < SET_GAP) return;
         lastSet = t;
+        if (c.kind === "sound") {
+          const on2 = c.on === null ? !snd.proj : c.on;
+          if (on2 && !projT) return toast("Спершу увімкни кліпи на проєкторі", false);
+          projSound(on2);
+          return toast("Проєктор: звук " + (on2 ? "on" : "off"));
+        }
         if (c.kind === "clips") {
           if (!projClips(true)) return toast("Спершу увімкни кліпи на якомусь моніторі", false);
           st.p = 1;
@@ -582,23 +628,40 @@ function initMonitor(ctx, opt = {}) {
         go(c.act === "go" ? c.n : (S.active ? S.n : 0) % ek().J.screens.length + 1);
         return;
       }
+      if (c.act === "sound" && c.n === "all") {
+        if (t - lastSet < SET_GAP) return;
+        lastSet = t;
+        if (!c.on) {
+          allOff();
+          projSound(false);
+          return toast("Увесь звук off");
+        }
+        let k = 0;
+        order(ek().J.screens).forEach((idx, i) => {
+          if (!ek().hasVideo(idx)) return;
+          k++;
+          if (!snd.m.has(i + 1)) soundOn(i + 1, screenOf(i + 1), true);
+        });
+        return toast(k ? "Звук моніторів: " + k : "На моніторах нема відео", k > 0);
+      }
       const sc = screenOf(c.n);
       if (!sc) return toast("Моніторів: " + ek().J.screens.length, false);
       if (t - lastSet < SET_GAP) return;
       lastSet = t;
       if (c.act === "kind") {
-        if (snd.idx === sc.idx) soundOff();
         const r = setKind(sc, c.kind);
+        if (r === "ok") {
+          for (const [n, q] of [...snd.m]) if (!ek().hasVideo(q.idx)) soundOff(n);
+        }
         return toast(r === "ok" ? "Монітор " + c.n + ": " + (c.kind ? NAME[c.kind] : "авто") : r === "limit" ? "Забагато відео: прибери кліпи з іншого монітора" : "Кліпи зараз вимкнені", r === "ok");
       }
-      const on = c.on === null ? snd.idx !== sc.idx : c.on;
+      const on = c.on === null ? !snd.m.has(c.n) : c.on;
       if (!on) {
-        if (snd.idx === sc.idx) soundOff();
+        soundOff(c.n);
         return toast("Монітор " + c.n + ": звук off");
       }
       if (!ek().hasVideo(sc.idx)) return toast("На моніторі " + c.n + " нема відео", false);
-      if (!(S.active && S.n === c.n && (S.phase === "fly" || S.phase === "hold"))) {
-        if (t - lastCam < CAM_GAP) return toast("Зачекай 2 с", false);
+      if (!(S.active && S.n === c.n && (S.phase === "fly" || S.phase === "hold")) && t - lastCam >= CAM_GAP) {
         lastCam = t;
         if (!go(c.n)) return;
       }
@@ -617,14 +680,12 @@ function initMonitor(ctx, opt = {}) {
     locked: () => S.active && S.phase !== "wait" && !S.finishing,
     saved: () => S.saved,
     drop: () => {
-      soundOff();
       S.active = false;
       S.phase = "";
       S.saved = null;
       S.finishing = false;
     },
     free: () => {
-      snd.free = !!snd.n;
       S.active = false;
       S.phase = "";
       S.saved = null;
@@ -643,7 +704,7 @@ function initMonitor(ctx, opt = {}) {
     },
     holding: () => S.active,
     wasAuto: () => S.active && !!S.saved && S.saved.auto,
-    state: () => ({ active: S.active, phase: S.phase, n: S.n, sound: snd.n, proj: !!projT, ov: Object.assign({}, st.k) }),
+    state: () => ({ active: S.active, phase: S.phase, n: S.n, sound: snd.last, sounds: [...snd.m.keys()], projSound: snd.proj, proj: !!projT, ov: Object.assign({}, st.k) }),
     table: () => {
       const e = ek();
       return e ? order(e.J.screens).map((idx, i) => {

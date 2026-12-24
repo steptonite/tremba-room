@@ -1257,6 +1257,10 @@ async function initEkrany(ctx) {
       const it = projPick();
       return it && it.v && it.v.readyState >= 2 ? it.v : null;
     };
+    const projEl = () => {
+      const it = projPick();
+      return it && it.v || null;
+    };
     document.addEventListener("visibilitychange", step);
     const sonStep = (e) => {
       const now = performance.now();
@@ -1278,6 +1282,7 @@ async function initEkrany(ctx) {
       videoItem,
       projector,
       projVideo,
+      projEl,
       count: () => items.filter((it) => !it.dead && (!it.r.ov || it.r.ov === "clips")).length,
       coarse,
       stats: () => ({ playing: items.filter((it) => it.v && !it.v.paused).length, slots: items.filter((it) => !it.dead).map((it) => it.r.idx), err: err.slice() }),
@@ -1405,7 +1410,8 @@ async function initEkrany(ctx) {
       if (r) r.snd = !!on;
     },
     projector: (on) => !!(vid && vid.projector(on)),
-    projVideo: () => vid ? vid.projVideo() : null
+    projVideo: () => vid ? vid.projVideo() : null,
+    projEl: () => vid ? vid.projEl() : null
   };
   const api = { ...ext, screens: out, group, J, live, setContent(i, texture) {
     const r = out[i];

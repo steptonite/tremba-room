@@ -362,15 +362,25 @@ const msay = (cmd) => {
 };
 const MKIND = [["Кліпи", "кліпи"], ["Чат", "чат"], ["Картка", "картка"], ["Гримні", "гримні"], ["Авто", "авто"]], MKV = { clips: "кліпи", chat: "чат", card: "картка", hrymni: "гримні" };
 const monCam = () => ({ t: "seg", ok: monOk, l: "Монітор", o: monList().map(([n, , s]) => [n + " · " + s, n]).concat([["наступний", "next"], ["назад", "назад"]]), get: () => mst().active ? mst().n : null, set: (v) => msay(v === "next" ? "!монітор" : "!монітор " + v), c: "!монітор N | назад" });
-const monSound = () => ({ t: "seg", ok: monOk, l: "Звук монітора", vis: (v) => {
-  if (v === "off") return true;
-  const r = monList().find(([n]) => n === v);
+const monVid = (n) => {
+  const r = monList().find(([k]) => k === n);
   try {
     return !!r && window.__ekrany.hasVideo(r[1]);
   } catch {
     return false;
   }
-}, o: monList().map(([n]) => [String(n), n]).concat([["вимк", "off"]]), get: () => mst().sound || "off", set: (v) => v !== "off" ? msay("!монітор " + v + " звук on") : msay("!монітор " + (mst().sound || mst().n || 2) + " звук off"), c: "!монітор N звук on | off" });
+};
+const monSnds = () => mst().sounds || [];
+const monSound = () => ({ t: "seg", ok: monOk, l: "Звук монітора", vis: (v) => v === "off" || v === "all" || monSnds().includes(v) || monVid(v), has: (v) => {
+  const s = monSnds();
+  if (v === "off") return !s.length && !mst().projSound;
+  if (v === "all") {
+    const l = monList().filter(([n]) => monVid(n));
+    return l.length > 0 && l.every(([n]) => s.includes(n));
+  }
+  return s.includes(v);
+}, o: monList().map(([n]) => [String(n), n]).concat([["усі", "all"], ["вимк", "off"]]), get: () => monSnds().join() || "off", set: (v) => msay(v === "off" ? "!монітор всі звук off" : v === "all" ? "!монітор всі звук on" : "!монітор " + v + " звук " + (monSnds().includes(v) ? "off" : "on")), c: "!монітор N | всі звук on | off" });
+const monProjSnd = () => ({ t: "seg", ok: monOk, l: "Звук проєктора", o: [["Увімк", 1], ["Вимк", 0]], get: () => mst().projSound ? 1 : 0, set: (v) => msay("!проєктор звук " + (+v ? "on" : "off")), c: "!проєктор звук on | off" });
 const monProj = () => ({ t: "seg", ok: monOk, l: "На проєкторі", o: [["Кліпи", "кліпи"], ["Чат", "чат"], ["Картка", "картка"], ["Авто", "авто"]], get: () => mst().proj ? "кліпи" : { chat: "чат", card: "картка", auto: "авто" }[kst().canvas], set: (v) => msay("!проєктор " + v), c: "!проєктор" });
 const monShow = () => monList().map(([n, idx, s]) => ({ t: "seg", ok: monOk, l: n + " · " + s, o: MKIND, get: () => MKV[(mst().ov || {})[idx]] || "авто", set: (v) => msay("!монітор " + n + " " + v), c: "!монітор " + n + " …" }));
 const goScene = (s) => {
@@ -389,7 +399,7 @@ const Q0 = (() => {
     return "auto";
   }
 })();
-const layRow = () => ({ t: "btns", l: "Розташувати на екрані", b: [["Редагувати", () => {
+const layRow = () => ({ t: "btns", l: "Пересунути вікна", b: [["Редагувати", () => {
   close();
   if (window.__layEdit) window.__layEdit(true);
 }], ["Скинути", () => window.__layReset && window.__layReset()]], c: "!редагувати · !редагувати скинути" });
@@ -456,6 +466,7 @@ const TABS = [
   ["scr", "Екрани", I.lay, () => [
     { t: "h", l: "Проєктор" },
     monProj(),
+    monProjSnd(),
     { t: "seg", ok: () => !monOk(), l: "На проєкторі", o: [["Чат", "чат"], ["Картка", "картка"], ["Авто", "авто"]], get: () => ({ chat: "чат", card: "картка", auto: "авто" })[kst().canvas] || kst().canvas, set: (v) => say("!полотно " + v), c: "!полотно" },
     { t: "tog", ok: () => !!window.__setNyr, l: "Відлік до Нового року", get: () => !!(window.__nyr && window.__nyr.on), set: () => window.__setNyr(!window.__nyr.on), c: "!відлік on | off" },
     /* k32c */
@@ -496,7 +507,13 @@ const TABS = [
     { t: "h", l: "Перевірка" },
     { t: "tog", l: "Тестовий чат", get: () => !!(window.__chatStub && window.__chatStub.on), set: () => import("./chat_zaglushka.js?v=1").then((m) => m.toggle()), c: "вигадані повідомлення для перевірки вигляду; у Twitch нічого не шле" },
     { t: "btn", l: "Повідомлення в чат", v: "Надіслати", f: () => {
-      const t = ["привіт!", "який кльовий кабінет", "Нейтан красунчик", "!сніжка"][Math.random() * 4 | 0];
+      const t = [
+        "привіт!",
+        "який кльовий кабінет",
+        "Нейтан красунчик",
+        "затишно тут"
+        /* n741 */
+      ][Math.random() * 4 | 0];
       (window.__addMsg || (() => {
       }))(nick(), t, { color: "#" + (Math.random() * 16777215 | 0).toString(16).padStart(6, "0") });
     }, c: "" }
@@ -646,6 +663,8 @@ if (qs.get("cmdtab") !== "0") TABS.push(["cmds", "Команди", I.q, () => [
   CM("!монітор назад", "повернутись від монітора", "!монітор назад", monOk),
   CM("!монітор N кліпи | чат | картка | гримні | авто", "що показує монітор N", "!монітор 2 авто", monOk),
   CM("!монітор N звук on | off", "звук монітора N", "!монітор 2 звук off", monOk),
+  CM("!монітор всі звук on | off", "усі монітори з відео; off глушить і проєктор", "!монітор всі звук off", monOk),
+  CM("!проєктор звук on | off", "звук кліпів на проєкторі", "!проєктор звук off", monOk),
   CM("!проєктор кліпи | чат | картка | авто", "що на проєкторі", "!проєктор авто", monOk),
   CM("!полотно картка | чат | авто", "що на проєкторі, без кліпів", "!полотно авто"),
   CM("!краєвид <слово>", "за вікном: " + (window.__krai && window.__krai.slova ? window.__krai.slova() : "двір, софія, кіт, кити, борщ, космос, фламінго, альпи, світанок, захід, шанхай, площа"), "!краєвид кіт", kraiOk),
@@ -851,7 +870,7 @@ function build() {
           if (it.vis) bs.forEach(([b, v]) => {
             b.style.display = it.vis(v) ? "" : "none";
           });
-          bs.forEach(([b, v]) => b.classList.toggle("on", c != null && String(c) === String(v)));
+          bs.forEach(([b, v]) => b.classList.toggle("on", it.has ? it.has(v) : c != null && String(c) === String(v)));
         };
         upd();
         refresh.push(upd);
@@ -1156,6 +1175,36 @@ html:not(.obs) #hud .tog,html:not(.obs) #hud .rail,html:not(.obs) #hud .rail~.nt
     b.onclick = () => W.classList.contains("on") ? close() : open();
     bar.insertBefore(b, document.getElementById("bHide"));
     gear.style.display = "none";
+    const mv = el("button", "sc", '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M12 7v10M7 12h10M10.2 8.8L12 7l1.8 1.8M10.2 15.2L12 17l1.8-1.8M8.8 10.2L7 12l1.8 1.8M15.2 10.2L17 12l-1.8 1.8"/></svg>');
+    mv.id = "spE";
+    mv.type = "button";
+    mv.title = "Пересунути вікна";
+    mv.setAttribute("aria-label", "Пересунути вікна");
+    mv.setAttribute("aria-pressed", "false");
+    bar.insertBefore(mv, document.getElementById("bHide"));
+    let mvAt = 0;
+    mv.onclick = (e) => {
+      e.stopPropagation();
+      if (Date.now() - mvAt < 700) return;
+      close();
+      if (window.__layEdit) window.__layEdit();
+    };
+    addEventListener("pointerdown", (e) => {
+      if (!html.classList.contains("kr-edit")) return;
+      const q = mv.getBoundingClientRect();
+      if (!q.width || e.clientX < q.left || e.clientX > q.right || e.clientY < q.top || e.clientY > q.bottom) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      mvAt = Date.now();
+      window.__layEdit(false);
+    }, true);
+    new MutationObserver(() => {
+      const on = html.classList.contains("kr-edit");
+      if (mv.classList.contains("on") !== on) {
+        mv.classList.toggle("on", on);
+        mv.setAttribute("aria-pressed", String(on));
+      }
+    }).observe(html, { attributes: true, attributeFilter: ["class"] });
   }
   addEventListener("keydown", (e) => {
     if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== "range") return;

@@ -1934,7 +1934,7 @@ function addMsg(login, text, tags) {
     if (GIFT && GIFT.api.release) GIFT.api.release(9e3);
     OB.neyUntil = performance.now() + 7500;
   }
-  if (!_cb && !window.__chatNy && /^!(нейтан|позвати нейтан|вигнати нейтан|геть нейтан)/i.test(String(text).trim())) (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=2312_k32f")).then((m) => m.neytanCmd(login, text)).catch(() => {
+  if (!_cb && !window.__chatNy && /^!(нейтан|позвати нейтан|вигнати нейтан|геть нейтан)/i.test(String(text).trim())) (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=2412_k32g")).then((m) => m.neytanCmd(login, text)).catch(() => {
   });
   if (/^!(аутро|outro)(\s|$)/i.test(String(text).trim())) return;
   const nw = performance.now();
@@ -4612,14 +4612,14 @@ function tick(now, noloop) {
     {
       const ctx = { scene, THREE, camera, renderer, qs, OBS, meta };
       window.__ctx = ctx;
-      import("./kam_stop.js?v=2312_k32f").then((m) => m.initKamStop(ctx, { api: dron1Api })).catch((e) => console.warn("kam_stop", e));
+      import("./kam_stop.js?v=2412_k32g").then((m) => m.initKamStop(ctx, { api: dron1Api })).catch((e) => console.warn("kam_stop", e));
       (qs.get("snow") === "v21" ? import("./ny.js") : import("./ny_v26.js?v=2312_k32f")).then((m) => m.initNy(ctx)).catch((e) => console.warn("ny", e));
       import("./kut.js?v=8").then((m) => m.initKut(ctx)).catch((e) => console.warn("kut", e));
       if (qs.get("vikno20") !== "0") import("./vikno20.js?v=2312_k32f").then((m) => m.initVikno20(ctx)).catch((e) => console.warn("vikno20", e));
       if (qs.get("stina") === "1") import("./stina1.js?v=1").then((m) => m.initStina(ctx)).catch((e) => console.warn("stina", e));
       import("./polit.js?v=2312_k32f").then((m) => m.initPolit(ctx)).catch((e) => console.warn("polit", e));
       import("./lampa.js?v=3").then((m) => m.initLampa({ THREE, scene, qs, room: ROOM })).catch((e) => console.warn("lampa", e));
-      if (qs.get("ekrany") !== "0") import("./ekrany.js?v=2312_k32f").then((m) => m.initEkrany({ THREE, scene, camera, renderer, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("ekrany", e));
+      if (qs.get("ekrany") !== "0") import("./ekrany.js?v=2412_k32g").then((m) => m.initEkrany({ THREE, scene, camera, renderer, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("ekrany", e));
       if (qs.get("koridor") !== "0") import("./koridor.js?v=2312_k32f").then((m) => m.initKoridor({ THREE, scene, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("koridor", e));
       import("./linza.js?v=2312_k32f").then((m) => {
         const lt = m.initLinza({ scene, THREE, camera, meta: ctx.meta });
@@ -4631,10 +4631,10 @@ function tick(now, noloop) {
           ll();
         }
       }).catch((e) => console.warn("linza", e));
-      import("./kolizia.js?v=k32d").then((m) => m.initKolizia()).catch((e) => console.warn("kolizia", e));
+      import("./kolizia.js?v=2412_k32g").then((m) => m.initKolizia()).catch((e) => console.warn("kolizia", e));
       import("./chat_ny.js?v=2312_k32f").then((m) => m.initChatNy(ctx)).catch((e) => console.warn("chat_ny", e));
-      import("./testpanel.js?v=2312_k32f").then((m) => m.initTestpanel()).catch((e) => console.warn("testpanel", e));
-      if (qs.get("monc") !== "0") import("./monitor_cmd.js?v=2312_k32f").then((m) => m.initMonitor(ctx, { api: dron1Api, ef2aim: EF2AIM })).catch((e) => console.warn("monitor_cmd", e));
+      import("./testpanel.js?v=2412_k32g").then((m) => m.initTestpanel()).catch((e) => console.warn("testpanel", e));
+      if (qs.get("monc") !== "0") import("./monitor_cmd.js?v=2412_k32g").then((m) => m.initMonitor(ctx, { api: dron1Api, ef2aim: EF2AIM })).catch((e) => console.warn("monitor_cmd", e));
       import("./keruvannia.js?v=2312_k32f").then((m) => m.initKeruvannia(ctx)).catch((e) => console.warn("keruvannia", e));
       if (qs.get("efir") === "1") import("./efir.js?v=2312_k32f").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
       import("./vikno.js?v=2212_k32e3").then((m) => m.initVikno(ctx)).catch((e) => console.warn("vikno", e));
@@ -4648,8 +4648,8 @@ function tick(now, noloop) {
       await m.initDron({ scene, THREE, camera, qs, OBS, meta, home: { x: cur.x, y: cur.y, z: cur.z, yaw: cur.yaw, pitch: cur.pitch }, api: dron1Api });
       DRON1 = m;
     }).catch((err) => console.warn("dron", err));
-    (window.__live = window.__live || {}).neytanLoad = () => import("./neytan.js?v=2312_k32f").then((m) => m.initNeytan({ scene, THREE, camera, renderer, qs })).catch((err) => console.warn("neytan", err));
-    if (qs.get("neytan") !== "0") (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=2312_k32f")).then((m) => m.initNeytan({ scene, THREE, camera, renderer, qs })).catch((err) => console.warn("neytan", err));
+    (window.__live = window.__live || {}).neytanLoad = () => import("./neytan.js?v=2412_k32g").then((m) => m.initNeytan({ scene, THREE, camera, renderer, qs })).catch((err) => console.warn("neytan", err));
+    if (qs.get("neytan") !== "0") (qs.get("neytan") === "1" ? import("./neytan_stary.js") : import("./neytan.js?v=2412_k32g")).then((m) => m.initNeytan({ scene, THREE, camera, renderer, qs })).catch((err) => console.warn("neytan", err));
     if (GIFTQ) giftEnsure().then((g2) => {
       if (g2) g2.api.start();
     });
