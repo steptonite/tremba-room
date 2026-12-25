@@ -503,8 +503,12 @@ function initMonitor(ctx, opt = {}) {
     if (on && !e.projector(true)) return false;
     if (on) {
       W.__projVid = () => e.projVideo();
+      const kl = new URLSearchParams(location.search).get("klfps") !== "0";
       if (!projT) projT = setInterval(() => {
-        if (!document.hidden) W.__chatDirty && W.__chatDirty();
+        if (document.hidden) return;
+        const v = kl && e.projEl();
+        if (v && typeof v.requestVideoFrameCallback === "function") return;
+        W.__chatDirty && W.__chatDirty();
       }, 66);
     } else {
       projSound(false);

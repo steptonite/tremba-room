@@ -2982,6 +2982,34 @@ async function addScreen() {
     console.warn("screen", err);
   }
 }
+var KLF = { on: qs.get("klfps") !== "0", v: null, n: -1, t: -1, at: 0, fr: null, m: null };
+function klProj(now) {
+  if (!KLF.on) return null;
+  const pv = window.__projVid && window.__projVid();
+  if (!pv || pv.paused || !pv.videoWidth || !screenMesh) return klLost();
+  if (!KLF.fr) {
+    KLF.fr = new THREE.Frustum();
+    KLF.m = new THREE.Matrix4();
+  }
+  KLF.fr.setFromProjectionMatrix(KLF.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  if (!KLF.fr.intersectsObject(screenMesh)) return klLost();
+  const live = pv.__klf !== void 0 && now - pv.__klfAt < 200;
+  const nov = pv !== KLF.v || (live ? pv.__klf !== KLF.n : now - KLF.at >= 28 && pv.currentTime !== KLF.t);
+  return { pv, nov };
+}
+function klLost() {
+  if (KLF.v) {
+    KLF.v = null;
+    chat.dirty = true;
+  }
+  return null;
+}
+function klTake(pv, now) {
+  KLF.v = pv;
+  KLF.n = pv.__klf === void 0 ? -1 : pv.__klf;
+  KLF.t = pv.currentTime;
+  KLF.at = now;
+}
 function chatTick(now) {
   if (!screenTex) return;
   {
@@ -3062,12 +3090,23 @@ function chatTick(now) {
     if (chat.dirty) SNG.re = true;
   }
   if (mode === "off" && now - chat.lastDraw > 250 && (!SNG.on || CARDI.live && CARDK > 4e-3)) chat.dirty = true;
-  if (mode === "on" && SCRV === "n" && !SNG.on && !chat.dirty && now - (chat.lastSnow || 0) > 30) {
+  const kp = klProj(now);
+  if (mode === "on" && SCRV === "n" && !SNG.on && !chat.dirty && now - (chat.lastSnow || 0) > (kp ? 50 : 30)) {
     chat.lastSnow = now;
     compose();
     screenTex.needsUpdate = true;
   }
   if (ANIM.vis && now - chat.lastDraw > 60) chat.dirty = true;
+  if (kp && !SNG.on && !SNG.wait) {
+    const full = chat.dirty && now - chat.lastDraw >= 33;
+    if (full) klTake(kp.pv, now);
+    else if (kp.nov && now - (chat.lastSnow || 0) >= 12) {
+      klTake(kp.pv, now);
+      chat.lastSnow = now;
+      compose();
+      screenTex.needsUpdate = true;
+    }
+  }
   if (!chat.dirty || now - chat.lastDraw < 33) return;
   chat.dirty = false;
   chat.lastDraw = now;
@@ -4647,13 +4686,13 @@ function tick(now, noloop) {
       const ctx = { scene, THREE, camera, renderer, qs, OBS, meta };
       window.__ctx = ctx;
       import("./kam_stop.js?v=2412_k32g").then((m) => m.initKamStop(ctx, { api: dron1Api })).catch((e) => console.warn("kam_stop", e));
-      (qs.get("snow") === "v21" ? import("./ny.js") : import("./ny_v26.js?v=2412_k32i")).then((m) => m.initNy(ctx)).catch((e) => console.warn("ny", e));
+      (qs.get("snow") === "v21" ? import("./ny.js") : import("./ny_v26.js?v=2412_k32j")).then((m) => m.initNy(ctx)).catch((e) => console.warn("ny", e));
       import("./kut.js?v=8").then((m) => m.initKut(ctx)).catch((e) => console.warn("kut", e));
       if (qs.get("vikno20") !== "0") import("./vikno20.js?v=2312_k32f").then((m) => m.initVikno20(ctx)).catch((e) => console.warn("vikno20", e));
       if (qs.get("stina") === "1") import("./stina1.js?v=1").then((m) => m.initStina(ctx)).catch((e) => console.warn("stina", e));
       import("./polit.js?v=2312_k32f").then((m) => m.initPolit(ctx)).catch((e) => console.warn("polit", e));
       import("./lampa.js?v=3").then((m) => m.initLampa({ THREE, scene, qs, room: ROOM })).catch((e) => console.warn("lampa", e));
-      if (qs.get("ekrany") !== "0") import("./ekrany.js?v=2412_k32g").then((m) => m.initEkrany({ THREE, scene, camera, renderer, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("ekrany", e));
+      if (qs.get("ekrany") !== "0") import("./ekrany.js?v=2412_k32j").then((m) => m.initEkrany({ THREE, scene, camera, renderer, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("ekrany", e));
       if (qs.get("koridor") !== "0") import("./koridor.js?v=2312_k32f").then((m) => m.initKoridor({ THREE, scene, splat, SplatEdit, SplatEditSdf, SplatEditSdfType, SplatEditRgbaBlendMode, qs })).catch((e) => console.warn("koridor", e));
       import("./linza.js?v=2312_k32f").then((m) => {
         const lt = m.initLinza({ scene, THREE, camera, meta: ctx.meta });
@@ -4668,7 +4707,7 @@ function tick(now, noloop) {
       import("./kolizia.js?v=2412_k32g").then((m) => m.initKolizia()).catch((e) => console.warn("kolizia", e));
       import("./chat_ny.js?v=2412_k32i").then((m) => m.initChatNy(ctx)).catch((e) => console.warn("chat_ny", e));
       import("./testpanel.js?v=2412_k32g").then((m) => m.initTestpanel()).catch((e) => console.warn("testpanel", e));
-      if (qs.get("monc") !== "0") import("./monitor_cmd.js?v=2412_k32g").then((m) => m.initMonitor(ctx, { api: dron1Api, ef2aim: EF2AIM })).catch((e) => console.warn("monitor_cmd", e));
+      if (qs.get("monc") !== "0") import("./monitor_cmd.js?v=2412_k32j").then((m) => m.initMonitor(ctx, { api: dron1Api, ef2aim: EF2AIM })).catch((e) => console.warn("monitor_cmd", e));
       import("./keruvannia.js?v=2412_k32i").then((m) => m.initKeruvannia(ctx)).catch((e) => console.warn("keruvannia", e));
       if (qs.get("efir") === "1") import("./efir.js?v=2412_k32i").then((m) => m.initEfir(ctx)).catch((e) => console.warn("efir", e));
       import("./vikno.js?v=2212_k32e3").then((m) => m.initVikno(ctx)).catch((e) => console.warn("vikno", e));

@@ -976,6 +976,7 @@ async function initEkrany(ctx) {
     const coarse = matchMedia("(pointer:coarse)").matches && qs?.get("obs") !== "1", html = document.documentElement;
     const items = [], err = [], timers = [];
     let gone = false, poll = 0, watch = 0, fr = null, pm = null;
+    const KL = qs?.get("klfps") !== "0";
     const cover = (r, src, sw, sh) => {
       const s = Math.max(r.W / sw, r.H / sh), w = sw * s, h = sh * s;
       r.g.globalCompositeOperation = "source-over";
@@ -987,6 +988,11 @@ async function initEkrany(ctx) {
       const v = it.v;
       if (!v) return;
       it.v = null;
+      try {
+        if (it.vfc !== void 0) v.cancelVideoFrameCallback(it.vfc);
+      } catch (e) {
+      }
+      it.vfc = void 0;
       try {
         v.pause();
         v.removeAttribute("src");
@@ -1039,6 +1045,7 @@ async function initEkrany(ctx) {
     };
     const play = (it) => {
       const v = it.v;
+      it.force = KL;
       try {
         const p = v.play();
         if (p && p.catch) p.catch((e) => {
@@ -1058,6 +1065,8 @@ async function initEkrany(ctx) {
       it.v.src = it.base + "vid/" + it.files[it.n] + ".mp4";
       it.dimAt = 0;
       it.time = -1;
+      it.force = KL;
+      it.fresh = false;
     };
     const make = (it) => {
       const v = it.v = document.createElement("video");
@@ -1076,6 +1085,22 @@ async function initEkrany(ctx) {
         load(it);
         play(it);
       });
+      it.vfc = void 0;
+      it.cbAt = 0;
+      if (KL && typeof v.requestVideoFrameCallback === "function") {
+        const arm = () => {
+          it.vfc = v.requestVideoFrameCallback(() => {
+            if (it.v !== v) return;
+            it.fresh = true;
+            it.cbAt = performance.now();
+            v.__klfAt = it.cbAt;
+            v.__klf = (v.__klf | 0) + 1;
+            arm();
+          });
+        };
+        v.__klf = 0;
+        arm();
+      }
       load(it);
     };
     const inView = (r) => {
@@ -1107,7 +1132,15 @@ async function initEkrany(ctx) {
     const draw = (now) => {
       for (const it of items) {
         const v = it.v, r = it.r;
-        if (!v || it.dead || r.ov && r.ov !== "clips" || v.paused || v.readyState < 2 || now - it.drawn < 32 || v.currentTime === it.time || !v.videoWidth) continue;
+        if (!v || it.dead || r.ov && r.ov !== "clips" || v.paused || v.readyState < 2 || !v.videoWidth) continue;
+        if (!it.force) {
+          const dt = now - it.drawn;
+          if (!KL || now - it.inAt > 1100) {
+            if (dt < 32 || v.currentTime === it.time) continue;
+          } else if (it.vfc !== void 0 && now - it.cbAt < 200) {
+            if (!it.fresh || dt < 12) continue;
+          } else if (dt < 28 || v.currentTime === it.time) continue;
+        }
         try {
           cover(r, v, v.videoWidth, v.videoHeight);
         } catch (e) {
@@ -1116,6 +1149,7 @@ async function initEkrany(ctx) {
         }
         it.drawn = now;
         it.time = v.currentTime;
+        it.force = it.fresh = false;
         r.vidOwn = true;
         r.ext = true;
         r.kind = "yt";
@@ -1223,6 +1257,7 @@ async function initEkrany(ctx) {
         else if (it) {
           it.time = -1;
           it.dimAt = 0;
+          it.force = KL;
         }
       }
       step();
